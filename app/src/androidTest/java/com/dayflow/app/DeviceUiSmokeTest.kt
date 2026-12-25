@@ -34,13 +34,13 @@ class DeviceUiSmokeTest {
         try {
             runBlocking { withTimeout(10_000) { settings.setLanguage(AppLanguage.EN) } }
             awaitText("My tasks")
-            compose.onNodeWithText("New task").performClick()
+            awaitTag("new-task").performClick()
             // Set text via semantics without requiring the on-screen keyboard.
             awaitText("Title *")
             // The first editable field in the editor is the title; avoid depending on a
             // particular Material text field label-merging implementation.
-            compose.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement(uniqueTitle)
-            compose.onNodeWithText("Save task").performClick()
+            awaitTag("task-title").performTextReplacement(uniqueTitle)
+            awaitTag("save-task").performClick()
             val saved = runBlocking {
                 withTimeout(15_000) {
                     repository.tasks.first { items -> items.any { it.task.title == uniqueTitle } }
@@ -54,13 +54,13 @@ class DeviceUiSmokeTest {
                 withTimeout(10_000) { repository.tasks.first().single { it.task.id == saved.task.id } }
             })
 
-            compose.onNodeWithText("Settings").performClick()
+            awaitTag("tab-settings").performClick()
             awaitText("Language")
-            compose.onNodeWithText("العربية").performClick()
+            awaitTag("language-ar").performClick()
             awaitText("اللغة")
-            compose.onNodeWithText("التقويم").performClick()
+            awaitTag("tab-calendar").performClick()
             awaitText("التقويم والتخطيط")
-            compose.onNodeWithText("المهام").performClick()
+            awaitTag("tab-tasks").performClick()
             awaitText("مهامي")
         } finally {
             // Only remove the test's unique task; do not clear the real repository.
@@ -73,6 +73,13 @@ class DeviceUiSmokeTest {
                 }
             }
         }
+    }
+
+    private fun awaitTag(tag: String): SemanticsNodeInteraction {
+        compose.waitUntil(timeoutMillis = 15_000) {
+            compose.onAllNodesWithTag(tag).fetchSemanticsNodes().size == 1
+        }
+        return compose.onNodeWithTag(tag)
     }
 
     private fun awaitText(text: String) {

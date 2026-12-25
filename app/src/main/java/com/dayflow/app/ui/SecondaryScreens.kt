@@ -17,6 +17,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -326,7 +327,7 @@ fun SettingsScreen(
             OutlinedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
                     Text(tr(language, "اللغة", "Language"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    SettingChoice("العربية", selected = language == AppLanguage.AR, onSelect = { onLanguage(AppLanguage.AR) })
+                    SettingChoice("العربية", selected = language == AppLanguage.AR, onSelect = { onLanguage(AppLanguage.AR) }, modifier = Modifier.testTag("language-ar"))
                     SettingChoice("English", selected = language == AppLanguage.EN, onSelect = { onLanguage(AppLanguage.EN) })
                 }
             }
@@ -393,8 +394,8 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingChoice(label: String, selected: Boolean, onSelect: () -> Unit) {
-    Row(Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onSelect).padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun SettingChoice(label: String, selected: Boolean, modifier: Modifier = Modifier, onSelect: () -> Unit) {
+    Row(modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onSelect).padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(12.dp))
         Text(label, style = MaterialTheme.typography.bodyLarge)
     }

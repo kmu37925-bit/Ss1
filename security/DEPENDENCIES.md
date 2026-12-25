@@ -55,3 +55,10 @@ Kotlin task caching, and Kotlin incremental compilation; CI must avoid
 untrusted cache inputs. See [Kotlin cache documentation](https://kotlinlang.org/docs/gradle-compilation-and-caches.html).
 These measures do not constitute a patch or prove non-exploitability. The scanner
 must continue to report this and any other remaining matches until fixed.
+
+Re-scan of the hardened build on 2026-12-25 (run 51801525449): 331 selected
+Maven versions, 1 remaining match (GHSA-r937-wjx7-w2jp, Kotlin Gradle plugin
+1.9.24 in the root buildscript only). This verifies removal of 63 initial
+package/advisory matches, with none in APK runtime or compile classpaths.
+The audit remains nonzero for the acknowledged Kotlin advisory; no findings
+were hidden or waived.

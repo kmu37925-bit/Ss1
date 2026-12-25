@@ -17,6 +17,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -133,7 +134,7 @@ fun TaskEditor(
                         if (subtaskText.isNotBlank()) savedSubtasks.add(Subtask(taskId = id, title = subtaskText.trim()))
                         onSave(TaskWithSubtasks(saved, savedSubtasks))
                     }
-                }, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                }, modifier = Modifier.fillMaxWidth().height(50.dp).testTag("save-task")) {
                     Icon(Icons.Default.Check, null); Spacer(Modifier.width(8.dp)); Text(tr(language,"حفظ المهمة", "Save task"))
                 }
             }
@@ -142,7 +143,7 @@ fun TaskEditor(
         Column(Modifier.fillMaxSize().padding(contentPadding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             EditorSection(tr(language,"تفاصيل المهمة", "Task details"), Icons.Default.Edit) {
-                OutlinedTextField(value = title, onValueChange = { if (it.length <= 200) title = it }, modifier = Modifier.fillMaxWidth(),
+                OutlinedTextField(value = title, onValueChange = { if (it.length <= 200) title = it }, modifier = Modifier.fillMaxWidth().testTag("task-title"),
                     label = { Text(tr(language,"عنوان المهمة *", "Title *")) }, singleLine = true, isError = attempted && title.isBlank(),
                     supportingText = if (attempted && title.isBlank()) ({ Text(tr(language,"العنوان مطلوب", "Title is required")) }) else null)
                 OutlinedTextField(value = description, onValueChange = { if (it.length <= 5000) description = it }, modifier = Modifier.fillMaxWidth(),

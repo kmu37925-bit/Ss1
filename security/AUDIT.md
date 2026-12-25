@@ -35,3 +35,10 @@ Results are versioned per workflow run. The APK build also executes JUnit tests 
 
 ## Android release boundary
 The downloadable APK is a debug build. Production release signing, Google Play requirements, independent penetration testing, an encrypted-data threat model, and testing on multiple physical devices are separate release gates. Do not publish or merge without the owner's explicit approval.
+
+The first Android API 34 device run surfaced two failed checks: Compose's
+debug PreviewActivity was exported and a UI smoke test could not find its
+localized add-task button in the merged semantics tree. The debug manifest
+now makes both developer-only activities non-exported, and the UI smoke test
+uses stable semantics tags and waits for controls before clicking. These
+changes require a successful rerun to establish the final device result.
