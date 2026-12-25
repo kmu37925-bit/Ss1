@@ -8,6 +8,7 @@ import com.dayflow.app.domain.Task
 import com.dayflow.app.domain.TaskRepository
 import com.dayflow.app.domain.TaskStatus
 import com.dayflow.app.domain.TaskWithSubtasks
+import com.dayflow.app.domain.endInstant
 import com.dayflow.app.reminders.ReminderScheduler
 import com.dayflow.app.reminders.reminderStateMutex
 import java.nio.charset.StandardCharsets
@@ -37,6 +38,7 @@ class RoomTaskRepository @Inject constructor(
     override suspend fun save(item: TaskWithSubtasks) {
         writeLock.withLock {
             val changedIds = database.withTransaction {
+                val previousReminderCount = dao.countPendingReminders()
                 val priorRow = dao.getTask(item.task.id)
                 val task = normalizeStatus(item.task, priorRow?.task?.toDomain())
                 val normalized = TaskWithSubtasks(
@@ -57,6 +59,7 @@ class RoomTaskRepository @Inject constructor(
                 } else if (task.status == TaskStatus.PENDING && priorRow != null && priorRow.task.status != TaskStatus.PENDING.name) {
                     removeUntouchedSuccessor(priorRow.toDomain())?.let(affected::add)
                 }
+                DataLimits.checkReminderCount(previousReminderCount, dao.countPendingReminders())
                 affected
             }
             changedIds.forEach { syncReminder(it) }
@@ -75,6 +78,7 @@ class RoomTaskRepository @Inject constructor(
         writeLock.withLock {
             val changedIds = database.withTransaction {
                 val row = dao.getTask(id) ?: return@withTransaction emptySet()
+                val previousReminderCount = dao.countPendingReminders()
                 val old = row.toDomain()
                 val updated = normalizeStatus(old.task.copy(
                     status = status, failureReason = if (status == TaskStatus.FAILED) reason else ""
@@ -89,6 +93,7 @@ class RoomTaskRepository @Inject constructor(
                 } else if (old.task.status != TaskStatus.PENDING && status == TaskStatus.PENDING) {
                     removeUntouchedSuccessor(old)?.let(affected::add)
                 }
+                DataLimits.checkReminderCount(previousReminderCount, dao.countPendingReminders())
                 affected
             }
             changedIds.forEach { syncReminder(it) }
@@ -114,7 +119,7 @@ class RoomTaskRepository @Inject constructor(
             writeLock.withLock {
                 scheduler.ensurePeriodicWork()
                 dao.pendingReminders().forEach { task ->
-                    scheduler.schedule(task.id, requireNotNull(task.reminderAt))
+                    scheduler.schedule(task.id, requireNotNull(task.reminderAt), replaceWork = false)
                 }
             }
         }
@@ -132,15 +137,18 @@ class RoomTaskRepository @Inject constructor(
         val snapshot = withContext(Dispatchers.Default) { BackupCodec.decode(json) }
         withContext(Dispatchers.IO) {
             writeLock.withLock {
+                val now = System.currentTimeMillis()
+                DataLimits.checkRestoredReminders(snapshot, now)
                 val previousIds = database.withTransaction {
-                    val previous = dao.getAllTasks().map { it.task.id }
+                    val previous = dao.pendingReminderIds()
                     dao.clearTasks()
                     dao.clearCategories()
                     snapshot.categories.forEach { dao.upsertCategory(it.toEntity()) }
-                    snapshot.tasks.forEach { persist(it, false) }
+                    snapshot.tasks.forEach { persist(it, DataLimits.restoreReminderDelivered(it.task, now)) }
                     previous
                 }
-                previousIds.forEach { scheduler.cancel(it, dismiss = true) }
+                previousIds.forEach { scheduler.cancel(it, dismiss = false) }
+                scheduler.dismissAll()
                 dao.pendingReminders().forEach { scheduler.schedule(it.id, requireNotNull(it.reminderAt)) }
                 scheduler.ensurePeriodicWork()
             }
@@ -160,8 +168,11 @@ class RoomTaskRepository @Inject constructor(
             scheduler.cancel(id, dismiss = true)
         } else if (row.reminderDelivered) {
             scheduler.cancel(id, dismiss = false)
-        } else {
+        } else if (dao.pendingReminderRank(id, row.reminderAt) <= DataLimits.MAX_PENDING_REMINDERS) {
             scheduler.schedule(id, row.reminderAt)
+        } else {
+            // Bound new scheduling for legacy databases that exceeded the new limit.
+            scheduler.cancel(id, dismiss = false)
         }
     }
 
@@ -193,7 +204,7 @@ class RoomTaskRepository @Inject constructor(
 }
 
 /** Advance a completed occurrence by calendar dates without mutating the original. */
-internal fun nextOccurrence(item: TaskWithSubtasks): TaskWithSubtasks? {
+internal fun nextOccurrence(item: TaskWithSubtasks, zone: ZoneId = ZoneId.systemDefault()): TaskWithSubtasks? {
     val old = item.task
     val start = LocalDate.ofEpochDay(old.startDate)
     val nextStart = when (old.repeat) {
@@ -204,13 +215,16 @@ internal fun nextOccurrence(item: TaskWithSubtasks): TaskWithSubtasks? {
     }
     val delta = nextStart.toEpochDay() - old.startDate
     val id = derivedId("occurrence:${old.id}:${nextStart.toEpochDay()}")
-    val reminder = old.reminderAt?.let {
-        Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).plusDays(delta).toInstant().toEpochMilli()
-    }
-    val task = old.copy(
+    val successor = old.copy(
         id = id, startDate = nextStart.toEpochDay(), endDate = old.endDate + delta,
-        status = TaskStatus.PENDING, reminderAt = reminder, failureReason = "", completedAt = null
+        status = TaskStatus.PENDING, reminderAt = null, failureReason = "", completedAt = null
     )
+    val reminder = old.reminderAt?.let {
+        // A reminder at the previous deadline must follow the new deadline across DST gaps.
+        if (it == old.endInstant(zone).toEpochMilli()) successor.endInstant(zone).toEpochMilli()
+        else Instant.ofEpochMilli(it).atZone(zone).plusDays(delta).toInstant().toEpochMilli()
+    }
+    val task = successor.copy(reminderAt = reminder)
     return TaskWithSubtasks(task, item.subtasks.map { subtask ->
         Subtask(id = derivedId("subtask:$id:${subtask.id}"), taskId = id,
             title = subtask.title, completed = false)

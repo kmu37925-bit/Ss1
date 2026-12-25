@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.dayflow.app.data.ReminderLimitExceededException
 import com.dayflow.app.data.SettingsRepository
 import com.dayflow.app.domain.*
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -20,7 +21,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import javax.inject.Inject
 
-enum class UiMessage { SAVED, DELETED, RESTORED, BACKED_UP, IMPORTED, ERROR, REMINDER_PERMISSION }
+enum class UiMessage { SAVED, DELETED, RESTORED, BACKED_UP, IMPORTED, ERROR, REMINDER_PERMISSION, REMINDER_LIMIT }
 
 @HiltViewModel
 class DayFlowViewModel @Inject constructor(
@@ -49,6 +50,8 @@ class DayFlowViewModel @Inject constructor(
                     if (message != null) events.send(message)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
+                } catch (_: ReminderLimitExceededException) {
+                    events.send(UiMessage.REMINDER_LIMIT)
                 } catch (_: Exception) {
                     events.send(UiMessage.ERROR)
                 } finally {

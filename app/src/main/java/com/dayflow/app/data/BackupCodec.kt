@@ -7,6 +7,7 @@ import com.dayflow.app.domain.Subtask
 import com.dayflow.app.domain.Task
 import com.dayflow.app.domain.TaskStatus
 import com.dayflow.app.domain.TaskWithSubtasks
+import com.dayflow.app.domain.hasValidSchedule
 import java.time.LocalDate
 import org.json.JSONArray
 import org.json.JSONObject
@@ -17,19 +18,25 @@ internal data class BackupSnapshot(
     val categories: List<Category>
 )
 
+internal class ReminderLimitExceededException : IllegalArgumentException("Too many active reminders")
+
 // Limits bound imported data and avoid accepting invalid entity references.
 internal object DataLimits {
     const val MAX_JSON_CHARS = 5_000_000
     const val MAX_JSON_BYTES = 5_000_000
     const val MAX_TASKS = 10_000
     const val MAX_CATEGORIES = 1_000
+    const val MAX_PENDING_REMINDERS = 200
     const val MAX_SUBTASKS = 100
     const val MAX_TITLE = 200
     const val MAX_TEXT = 10_000
+    const val MAX_REMINDER_NOTE = 1000
     private val idPattern = Regex("[a-zA-Z0-9_-]{1,128}")
     private val minDate = LocalDate.of(1900, 1, 1).toEpochDay()
     private val maxDate = LocalDate.of(2200, 12, 31).toEpochDay()
-    private const val MAX_MILLIS = 7_289_654_400_000L // a bounded future epoch timestamp
+    private const val MAX_MILLIS = 7_289_827_200_000L // 2201-01-03 UTC; accommodates late-zone end-of-day deadlines
+
+    fun isValidReminderAt(value: Long): Boolean = value in 0L..MAX_MILLIS
 
     fun checkId(id: String) = require(idPattern.matches(id)) { "Invalid identifier" }
 
@@ -42,6 +49,23 @@ internal object DataLimits {
         require(category.color in Int.MIN_VALUE.toLong()..0xFFFFFFFFL) { "Invalid category color" }
     }
 
+    /** Existing over-limit databases can still be edited or reduced, but not extended. */
+    fun checkReminderCount(previous: Int, current: Int) {
+        if (current > MAX_PENDING_REMINDERS && current > previous) throw ReminderLimitExceededException()
+    }
+
+    fun restoreReminderDelivered(task: Task, now: Long): Boolean =
+        task.reminderAt?.let { it <= now } == true
+
+    /** Restoring old dates must not replay notifications; only future pending ones count. */
+    fun checkRestoredReminders(snapshot: BackupSnapshot, now: Long) {
+        val active = snapshot.tasks.count { item ->
+            val task = item.task
+            task.status == TaskStatus.PENDING && task.reminderAt != null && !restoreReminderDelivered(task, now)
+        }
+        checkReminderCount(0, active)
+    }
+
     fun checkItem(item: TaskWithSubtasks) {
         val task = item.task
         checkId(task.id)
@@ -49,11 +73,13 @@ internal object DataLimits {
         require(task.startDate in minDate..maxDate && task.endDate in task.startDate..maxDate) {
             "Invalid date range"
         }
+        require(task.hasValidSchedule()) { "Invalid task time range" }
+        require(task.reminderNote.length <= MAX_REMINDER_NOTE) { "Reminder note is too long" }
         require(listOf(task.description, task.notes, task.failureReason).all { it.length <= MAX_TEXT }) {
             "Task details are too long"
         }
         task.categoryId?.let(::checkId)
-        require(task.reminderAt == null || task.reminderAt in 0L..MAX_MILLIS) { "Invalid reminder" }
+        require(task.reminderAt == null || isValidReminderAt(task.reminderAt)) { "Invalid reminder" }
         require(task.completedAt == null || task.completedAt in 0L..MAX_MILLIS) { "Invalid completion time" }
         require(item.subtasks.size <= MAX_SUBTASKS) { "Too many subtasks" }
         val subtaskIds = HashSet<String>()
@@ -96,9 +122,12 @@ internal object BackupCodec {
                 .put("notes", task.notes)
                 .put("failureReason", task.failureReason)
                 .put("completedAt", task.completedAt ?: JSONObject.NULL)
+                .put("startMinute", task.startMinute ?: JSONObject.NULL)
+                .put("endMinute", task.endMinute ?: JSONObject.NULL)
+                .put("reminderNote", task.reminderNote)
                 .put("subtasks", subtasks))
         }
-        return JSONObject().put("schemaVersion", 1).put("categories", categories).put("tasks", tasks).toString()
+        return JSONObject().put("schemaVersion", 2).put("categories", categories).put("tasks", tasks).toString()
     }
 
     fun decode(json: String): BackupSnapshot {
@@ -107,7 +136,8 @@ internal object BackupCodec {
         val input = JSONTokener(json)
         val root = input.nextValue() as? JSONObject ?: error("Invalid backup")
         require(input.nextClean() == '\u0000') { "Unexpected data after backup" }
-        require(root.integer("schemaVersion") == 1L) { "Unsupported backup version" }
+        val version = root.integer("schemaVersion")
+        require(version == 1L || version == 2L) { "Unsupported backup version" }
 
         val categoryArray = root.getJSONArray("categories")
         val taskArray = root.getJSONArray("tasks")
@@ -135,7 +165,10 @@ internal object BackupCodec {
                 priority = Priority.valueOf(o.string("priority")), categoryId = o.nullableString("categoryId"),
                 status = TaskStatus.valueOf(o.string("status")), repeat = RepeatRule.valueOf(o.string("repeat")),
                 reminderAt = o.nullableInteger("reminderAt"), notes = o.string("notes"),
-                failureReason = o.string("failureReason"), completedAt = o.nullableInteger("completedAt")
+                failureReason = o.string("failureReason"), completedAt = o.nullableInteger("completedAt"),
+                startMinute = if (version == 2L) o.nullableMinute("startMinute") else null,
+                endMinute = if (version == 2L) o.nullableMinute("endMinute") else null,
+                reminderNote = if (version == 2L) o.string("reminderNote") else ""
             )
             require(taskIds.add(task.id)) { "Duplicate task identifier" }
             require(task.categoryId == null || task.categoryId in ids) { "Unknown category" }
@@ -199,4 +232,8 @@ internal object BackupCodec {
     }
     private fun JSONObject.nullableInteger(key: String): Long? =
         if (get(key) === JSONObject.NULL) null else integer(key)
+    private fun JSONObject.nullableMinute(key: String): Int? = nullableInteger(key)?.let {
+        require(it in 0L..1439L) { "Invalid minute of day" }
+        it.toInt()
+    }
 }

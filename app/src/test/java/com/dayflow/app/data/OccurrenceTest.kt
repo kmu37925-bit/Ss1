@@ -5,7 +5,9 @@ import com.dayflow.app.domain.Subtask
 import com.dayflow.app.domain.Task
 import com.dayflow.app.domain.TaskStatus
 import com.dayflow.app.domain.TaskWithSubtasks
+import com.dayflow.app.domain.endInstant
 import java.time.LocalDate
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -69,5 +71,30 @@ class OccurrenceTest {
             rejected = true
         }
         assertTrue(rejected)
+    }
+
+    @Test
+    fun recurringTasksPreserveLocalTimeAndReminderNote() {
+        val source = item(RepeatRule.DAILY)
+        val timed = source.copy(task = source.task.copy(
+            startMinute = 555, endMinute = 990, reminderNote = "موعد / Appointment"))
+        val successor = requireNotNull(nextOccurrence(timed))
+        assertEquals(555, successor.task.startMinute)
+        assertEquals(990, successor.task.endMinute)
+        assertEquals("موعد / Appointment", successor.task.reminderNote)
+        assertEquals(timed.task.startDate + 1, successor.task.startDate)
+    }
+
+    @Test
+    fun deadlineReminderFollowsRecurringTaskAcrossDstGap() {
+        val zone = ZoneId.of("America/New_York")
+        val day = LocalDate.of(2024, 3, 9).toEpochDay()
+        val task = Task(id = "dst", title = "Deadline", startDate = day, endDate = day,
+            startMinute = 60, endMinute = 150, repeat = RepeatRule.DAILY, status = TaskStatus.COMPLETED)
+        val source = task.copy(reminderAt = task.endInstant(zone).toEpochMilli())
+        val next = requireNotNull(nextOccurrence(TaskWithSubtasks(source), zone))
+        assertEquals(next.task.endInstant(zone).toEpochMilli(), next.task.reminderAt)
+        val following = requireNotNull(nextOccurrence(next, zone))
+        assertEquals(following.task.endInstant(zone).toEpochMilli(), following.task.reminderAt)
     }
 }

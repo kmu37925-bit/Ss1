@@ -30,6 +30,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import com.dayflow.app.data.DataLimits
 import com.dayflow.app.domain.*
 import com.dayflow.app.ui.*
 import dagger.hilt.android.AndroidEntryPoint
@@ -92,6 +93,9 @@ class MainActivity : ComponentActivity() {
                     UiMessage.IMPORTED -> tr(language, "تم استعادة البيانات", "Data restored")
                     UiMessage.ERROR -> tr(language, "تعذّر إتمام العملية. تحقق من البيانات أو الملف وحاول مجدداً.", "Could not complete the operation. Check the data or file and retry.")
                     UiMessage.REMINDER_PERMISSION -> tr(language, "الإشعارات معطلة. يمكنك تفعيلها من إعدادات الهاتف.", "Notifications are disabled. Enable them in device settings.")
+                    UiMessage.REMINDER_LIMIT -> tr(language,
+                        "الحد الأقصى ${DataLimits.MAX_PENDING_REMINDERS} تذكير نشط. أوقف بعض التذكيرات أو اختر نسخة أصغر.",
+                        "Limit: ${DataLimits.MAX_PENDING_REMINDERS} active reminders. Disable some reminders or choose a smaller backup.")
                 }
                 snackbars.showSnackbar(label)
             }

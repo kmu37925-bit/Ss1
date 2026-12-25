@@ -15,6 +15,8 @@ import androidx.room.Relation
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.dayflow.app.domain.Category
 import com.dayflow.app.domain.Priority
 import com.dayflow.app.domain.RepeatRule
@@ -55,7 +57,10 @@ data class TaskEntity(
     val notes: String,
     val failureReason: String,
     val completedAt: Long?,
-    val reminderDelivered: Boolean = false
+    val reminderDelivered: Boolean = false,
+    val startMinute: Int? = null,
+    val endMinute: Int? = null,
+    @ColumnInfo(defaultValue = "''") val reminderNote: String = ""
 )
 
 @Entity(
@@ -126,8 +131,23 @@ interface TaskDao {
     @Query("DELETE FROM categories")
     suspend fun clearCategories()
 
-    @Query("SELECT * FROM tasks WHERE status = 'PENDING' AND reminderAt IS NOT NULL AND reminderDelivered = 0")
-    suspend fun pendingReminders(): List<TaskEntity>
+    @Query("""
+        SELECT * FROM tasks WHERE status = 'PENDING' AND reminderAt IS NOT NULL AND reminderDelivered = 0
+        ORDER BY reminderAt, id LIMIT :limit
+    """)
+    suspend fun pendingReminders(limit: Int = DataLimits.MAX_PENDING_REMINDERS): List<TaskEntity>
+
+    @Query("SELECT COUNT(*) FROM tasks WHERE status = 'PENDING' AND reminderAt IS NOT NULL AND reminderDelivered = 0")
+    suspend fun countPendingReminders(): Int
+
+    @Query("SELECT id FROM tasks WHERE status = 'PENDING' AND reminderAt IS NOT NULL AND reminderDelivered = 0")
+    suspend fun pendingReminderIds(): List<String>
+
+    @Query("""
+        SELECT COUNT(*) FROM tasks WHERE status = 'PENDING' AND reminderAt IS NOT NULL AND reminderDelivered = 0
+        AND (reminderAt < :time OR (reminderAt = :time AND id <= :id))
+    """)
+    suspend fun pendingReminderRank(id: String, time: Long): Int
 
     @Query("""
         UPDATE tasks SET reminderDelivered = 1
@@ -140,9 +160,20 @@ interface TaskDao {
     suspend fun releaseReminder(id: String, expected: Long)
 }
 
-@Database(entities = [TaskEntity::class, SubtaskEntity::class, CategoryEntity::class], version = 1, exportSchema = false)
+@Database(entities = [TaskEntity::class, SubtaskEntity::class, CategoryEntity::class], version = 2, exportSchema = false)
 abstract class TaskDatabase : RoomDatabase() {
     abstract fun taskDao(): TaskDao
+
+    companion object {
+        /** Preserve tasks, categories, reminder state and subtasks from the initial app. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tasks ADD COLUMN startMinute INTEGER")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN endMinute INTEGER")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN reminderNote TEXT NOT NULL DEFAULT ''")
+            }
+        }
+    }
 }
 
 internal fun Category.toEntity() = CategoryEntity(id, name, color)
@@ -150,14 +181,15 @@ internal fun CategoryEntity.toDomain() = Category(id = id, name = name, color = 
 
 internal fun Task.toEntity(delivered: Boolean = false) = TaskEntity(
     id, title, description, startDate, endDate, priority.name, categoryId, status.name,
-    repeat.name, reminderAt, notes, failureReason, completedAt, delivered
+    repeat.name, reminderAt, notes, failureReason, completedAt, delivered, startMinute, endMinute, reminderNote
 )
 
 internal fun TaskEntity.toDomain() = Task(
     id = id, title = title, description = description, startDate = startDate, endDate = endDate,
     priority = Priority.valueOf(priority), categoryId = categoryId, status = TaskStatus.valueOf(status),
     repeat = RepeatRule.valueOf(repeatRule), reminderAt = reminderAt, notes = notes,
-    failureReason = failureReason, completedAt = completedAt
+    failureReason = failureReason, completedAt = completedAt,
+    startMinute = startMinute, endMinute = endMinute, reminderNote = reminderNote
 )
 
 internal fun TaskRow.toDomain() = TaskWithSubtasks(

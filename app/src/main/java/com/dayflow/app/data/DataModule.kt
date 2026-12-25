@@ -17,7 +17,8 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): TaskDatabase =
-        Room.databaseBuilder(context, TaskDatabase::class.java, "dayflow.db").build()
+        Room.databaseBuilder(context, TaskDatabase::class.java, "dayflow.db")
+            .addMigrations(TaskDatabase.MIGRATION_1_2).build()
 
     @Provides
     fun provideTaskDao(database: TaskDatabase): TaskDao = database.taskDao()

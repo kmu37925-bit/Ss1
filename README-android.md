@@ -51,3 +51,18 @@ bash ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDe
 - اختر تاريخاً داخل نطاق المهمة من التقويم، وسجّل سبب عدم الإنجاز، ثم راجع الإحصاءات.
 - جدْول تذكيراً قريباً، واسمح بالإشعارات ثم أعد تشغيل الجهاز؛ جرّب أيضاً رفض الإذن دون انهيار.
 - صدّر JSON إلى مجلد تختاره، عدّل مهمة ثم استعد النسخة بعد التأكيد. جرّب ملفاً تالفاً وتأكد من عدم حذف المهام.
+
+## التدقيق الأمني المتقدم
+
+راجِع [تقرير منهجية تدقيق MASVS وفحص التبعيات واختبارات المحاكي](security/AUDIT.md). يرفع سير العمل الأمني التقارير عند كل دفع إلى فرعي التطبيق والرئيسي.
+
+## DayFlow 1.1 — live task timing
+
+- Each task has a live elapsed-time bar and countdown in days, hours, minutes and seconds, separate from actual task/subtask completion.
+- Optional start and end clock times (hour/minute) refine the existing inclusive date range; leaving them unset preserves all-day schedules.
+- A reminder can use a chosen date/time or the task's deadline. The task editor supports a separate reminder note. The notification identifies the task and uses the note, with a generic lock-screen public version.
+- The application does not mark a task complete when its deadline expires. Android may delay inexact alarms and persistent background work, especially with battery restrictions.
+- Room migration preserves prior entries; JSON backup remains backward-compatible with version 1 input. The new backup schema writes the added fields.
+- The launcher icon uses the Flow Checkmark, with a blue-to-violet background, a mint progress arc and a white flowing check.
+
+**Installing an update:** A GitHub-hosted debug build may use a different signing certificate than an older APK. If Android reports an incompatible update, export a JSON backup before uninstalling the old build, install the new APK, and restore the backup. A database migration preserves data during compatible in-place updates, but cannot preserve files when Android uninstalls the app. Stable production signing requires a protected release key outside this repository.

@@ -40,14 +40,22 @@ class ReminderScheduler @Inject constructor(@ApplicationContext private val cont
             if (time != null) putExtra(KEY_REMINDER_AT, time)
         }
 
-    fun schedule(taskId: String, time: Long) {
+    fun schedule(taskId: String, time: Long, replaceWork: Boolean = true) {
         // Unique work is a persistent fallback even when precise alarms are unavailable.
         try {
             val data = Data.Builder().putString(KEY_TASK_ID, taskId).putLong(KEY_REMINDER_AT, time).build()
             val delay = (time - System.currentTimeMillis()).coerceAtLeast(0)
             val work = OneTimeWorkRequestBuilder<ReminderWorker>()
-                .setInputData(data).setInitialDelay(delay, TimeUnit.MILLISECONDS).build()
-            WorkManager.getInstance(context).enqueueUniqueWork(workName(taskId), ExistingWorkPolicy.REPLACE, work)
+                .addTag(workTag(taskId)).setInputData(data).setInitialDelay(delay, TimeUnit.MILLISECONDS).build()
+            val manager = WorkManager.getInstance(context)
+            if (replaceWork) {
+                manager.cancelAllWorkByTag(workTag(taskId))
+                manager.cancelUniqueWork(legacyWorkName(taskId))
+            }
+            // Key by reminder time as well, so reconciliation cannot keep a stale job if
+            // the process exited after a Room edit but before replacing its scheduled work.
+            manager.enqueueUniqueWork(workName(taskId, time),
+                if (replaceWork) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP, work)
         } catch (_: RuntimeException) {
             Log.w("DayFlow", "Unable to schedule persistent reminder")
         }
@@ -76,11 +84,18 @@ class ReminderScheduler @Inject constructor(@ApplicationContext private val cont
             Log.w("DayFlow", "Unable to cancel system alarm")
         }
         try {
-            WorkManager.getInstance(context).cancelUniqueWork(workName(taskId))
+            val manager = WorkManager.getInstance(context)
+            manager.cancelAllWorkByTag(workTag(taskId))
+            manager.cancelUniqueWork(legacyWorkName(taskId))
         } catch (_: RuntimeException) {
             Log.w("DayFlow", "Unable to cancel persistent reminder")
         }
         if (dismiss) context.getSystemService(NotificationManager::class.java)?.cancel(taskId, 0)
+    }
+
+    fun dismissAll() {
+        // Only notifications owned by DayFlow are removed after restoring task records.
+        context.getSystemService(NotificationManager::class.java)?.cancelAll()
     }
 
     fun ensurePeriodicWork() {
@@ -105,5 +120,7 @@ class ReminderScheduler @Inject constructor(@ApplicationContext private val cont
         }
     }
 
-    private fun workName(taskId: String) = "dayflow-reminder-${taskId}"
+    private fun workName(taskId: String, time: Long) = "dayflow-reminder:$taskId:$time"
+    private fun workTag(taskId: String) = "dayflow-reminder-task:$taskId"
+    private fun legacyWorkName(taskId: String) = "dayflow-reminder-$taskId"
 }

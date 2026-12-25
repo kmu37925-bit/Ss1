@@ -51,7 +51,8 @@ fun CalendarScreen(
     onEdit: (TaskWithSubtasks) -> Unit,
     onAdd: (Long) -> Unit
 ) {
-    val today = LocalDate.now()
+    val taskClock = rememberTaskClock()
+    val today by rememberTaskToday(taskClock)
     var selectedDay by rememberSaveable { mutableStateOf(today.toEpochDay()) }
     val selectedDate = LocalDate.ofEpochDay(selectedDay)
     val month = YearMonth.from(selectedDate)
@@ -167,7 +168,6 @@ fun CalendarScreen(
         items(selectedTasks, key = { it.task.id }) { item ->
             val task = item.task
             val category = categories.firstOrNull { it.id == task.categoryId }
-            val duration = task.endDate - task.startDate + 1
             OutlinedCard(Modifier.fillMaxWidth().clickable { onEdit(item) }) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -176,13 +176,9 @@ fun CalendarScreen(
                         Text(secondaryStatus(task.status, language), style = MaterialTheme.typography.labelMedium, color = if (task.status == TaskStatus.FAILED) palette.error else palette.primary)
                     }
                     if (category != null) Text(category.name, style = MaterialTheme.typography.labelMedium, color = palette.onSurfaceVariant)
-                    Text("${displayDate(LocalDate.ofEpochDay(task.startDate), language, "d MMM")} – ${displayDate(LocalDate.ofEpochDay(task.endDate), language, "d MMM yyyy")} · $duration ${tr(language, "أيام", "days")}", style = MaterialTheme.typography.bodySmall)
+                    Text(formatTaskSchedule(task), style = MaterialTheme.typography.bodySmall)
                     if (task.description.isNotBlank()) Text(task.description, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                    if (item.subtasks.isNotEmpty()) {
-                        val done = item.subtasks.count { it.completed }
-                        LinearProgressIndicator(progress = done.toFloat()/item.subtasks.size, modifier = Modifier.fillMaxWidth())
-                        Text("$done / ${item.subtasks.size} ${tr(language, "مهام فرعية", "subtasks")}", style = MaterialTheme.typography.bodySmall)
-                    }
+                    TaskProgressSection(item, language, taskClock)
                 }
             }
         }
@@ -197,7 +193,9 @@ fun StatisticsScreen(tasks: List<TaskWithSubtasks>, language: AppLanguage) {
     val pending = tasks.count { it.task.status == TaskStatus.PENDING }
     val failed = tasks.count { it.task.status == TaskStatus.FAILED }
     val completion = if (total == 0) 0f else completed.toFloat() / total
-    val today = LocalDate.now()
+    val taskClock = rememberTaskClock()
+    val today by rememberTaskToday(taskClock)
+    val taskDetails = remember(tasks) { tasks.sortedWith(compareBy<TaskWithSubtasks> { it.task.status != TaskStatus.PENDING }.thenBy { it.task.endDate }.thenBy { it.task.title }) }
     val week = remember(today, tasks) {
         (6L downTo 0L).map { offset ->
             val date = today.minusDays(offset)
@@ -263,6 +261,24 @@ fun StatisticsScreen(tasks: List<TaskWithSubtasks>, language: AppLanguage) {
                             }
                         }
                     }
+                }
+            }
+        }
+        item {
+            Text(tr(language, "تقدم كل مهمة", "Progress by task"), style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold)
+        }
+        if (taskDetails.isEmpty()) item {
+            Text(tr(language, "لا توجد مهام لعرض تقدمها.", "No tasks to show yet."),
+                color = palette.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        }
+        items(taskDetails, key = { it.task.id }) { item ->
+            OutlinedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(item.task.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(formatTaskSchedule(item.task), style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
+                    TaskProgressSection(item, language, taskClock)
                 }
             }
         }

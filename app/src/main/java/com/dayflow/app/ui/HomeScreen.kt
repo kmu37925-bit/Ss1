@@ -69,9 +69,11 @@ fun HomeScreen(
     val failedItem = tasks.firstOrNull { it.task.id == failedTaskId }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val today = LocalDate.now().toEpochDay()
-    val daily = tasks.filter { today in it.task.startDate..it.task.endDate }
-    val doneToday = daily.count { it.task.status == TaskStatus.COMPLETED }
+    val taskClock = rememberTaskClock()
+    val todayDate by rememberTaskToday(taskClock)
+    val today = todayDate.toEpochDay()
+    val daily = remember(tasks, today) { tasks.filter { today in it.task.startDate..it.task.endDate } }
+    val doneToday = remember(daily) { daily.count { it.task.status == TaskStatus.COMPLETED } }
     val activeFilters = listOf(statusFilter, priorityFilter, categoryFilter, dateFilter).count { it != null }
     val filtered = remember(tasks, categories, query, statusFilter, priorityFilter, categoryFilter, dateFilter) {
         val q = query.trim()
@@ -200,7 +202,7 @@ fun HomeScreen(
                         }
                     }
                 ) {
-                    TaskListCard(item, categories.find { it.id == item.task.categoryId }, language,
+                    TaskListCard(item, categories.find { it.id == item.task.categoryId }, language, taskClock,
                         onEdit = { onEdit(item) }, onComplete = { toggle(item) }, onDelete = { remove(item) },
                         onFail = { failedTaskId = item.task.id })
                 }
@@ -286,7 +288,7 @@ private fun ProgressSummary(language: AppLanguage, total: Int, completed: Int) {
 }
 
 @Composable
-private fun TaskListCard(item: TaskWithSubtasks, category: Category?, language: AppLanguage,
+private fun TaskListCard(item: TaskWithSubtasks, category: Category?, language: AppLanguage, clock: State<java.time.Instant>,
                          onEdit: () -> Unit, onComplete: () -> Unit, onDelete: () -> Unit, onFail: () -> Unit) {
     val task = item.task
     val color = priorityColor(task.priority)
@@ -307,9 +309,7 @@ private fun TaskListCard(item: TaskWithSubtasks, category: Category?, language: 
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.CalendarToday, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.width(5.dp))
-                        val start = LocalDate.ofEpochDay(task.startDate).toString()
-                        val end = LocalDate.ofEpochDay(task.endDate).toString()
-                        Text(if (start == end) start else "$start – $end", style = MaterialTheme.typography.labelSmall,
+                        Text(formatTaskSchedule(task), style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -334,15 +334,7 @@ private fun TaskListCard(item: TaskWithSubtasks, category: Category?, language: 
                 if (task.repeat != RepeatRule.NONE) Icon(Icons.Default.Repeat, tr(language, "متكررة", "Repeating"), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (task.reminderAt != null) Icon(Icons.Default.Notifications, tr(language,"تذكير", "Reminder"), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (item.subtasks.isNotEmpty()) {
-                val done = item.subtasks.count { it.completed }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(tr(language,"مهام فرعية", "Subtasks"), style = MaterialTheme.typography.labelMedium)
-                    LinearProgressIndicator(progress = done.toFloat() / item.subtasks.size,
-                        modifier = Modifier.weight(1f).height(5.dp))
-                    Text("$done/${item.subtasks.size}", style = MaterialTheme.typography.labelMedium)
-                }
-            }
+            TaskProgressSection(item, language, clock)
             if (task.failureReason.isNotBlank() && task.status == TaskStatus.FAILED) Text(task.failureReason,
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }

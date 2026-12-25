@@ -46,8 +46,9 @@ jobs:
           "$TOOLS/aapt" dump badging "$APK" > apk-badging.txt
           grep -F "sdkVersion:'26'" apk-badging.txt
           grep -F "targetSdkVersion:'34'" apk-badging.txt
+          grep -F "package: name='com.dayflow.app'" apk-badging.txt
           "$TOOLS/aapt" dump permissions "$APK" | tee apk-permissions.txt
-          if grep -Eq "android\.permission\.(INTERNET|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE)" apk-permissions.txt; then
+          if grep -Eq "android\.permission\.(INTERNET|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|SCHEDULE_EXACT_ALARM|USE_EXACT_ALARM)" apk-permissions.txt; then
             echo "::error::Unexpected network or broad storage permission in merged APK"
             exit 1
           fi

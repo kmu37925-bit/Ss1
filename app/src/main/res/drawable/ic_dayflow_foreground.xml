@@ -1,0 +1,15 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Keep the complete mark inside the adaptive icon safe zone. -->
+    <path android:pathData="M72,34 A27,27 0,1 0,79,61"
+        android:fillColor="#00000000" android:strokeColor="#FFFFFF"
+        android:strokeAlpha="0.24" android:strokeWidth="5"
+        android:strokeLineCap="round"/>
+    <path android:pathData="M72,34 A27,27 0,0 0,28,48 C25,62 35,78 50,80 C62,82 73,75 77,67"
+        android:fillColor="#00000000" android:strokeColor="#9EF7D4"
+        android:strokeWidth="5" android:strokeLineCap="round"/>
+    <!-- Ribbon-like, gently curved check with a tapered upward sweep. -->
+    <path android:pathData="M35,51 C38,48 42,49 45,52 L51,58 C58,47 65,40 78,37 C68,44 62,54 55,66 C53,70 49,70 46,67 L35,56 C33,54 33,53 35,51Z"
+        android:fillColor="#FFFFFF"/>
+</vector>

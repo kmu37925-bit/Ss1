@@ -1,6 +1,7 @@
 package com.dayflow.app.reminders
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -12,9 +13,11 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.dayflow.app.data.SettingsRepository
 import com.dayflow.app.data.TaskDao
+import com.dayflow.app.data.toDomain
 import com.dayflow.app.domain.AppLanguage
 import com.dayflow.app.domain.TaskStatus
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.NonCancellable
@@ -40,25 +43,37 @@ class ReminderDelivery @Inject constructor(
 
         val task = dao.getTask(taskId)?.task ?: return@withLock
         if (task.status != TaskStatus.PENDING.name || task.reminderAt != expectedAt || task.reminderDelivered) return@withLock
-        val arabic = settings.language.first() == AppLanguage.AR
+        val language = settings.language.first()
+        val arabic = language == AppLanguage.AR
         val channel = NotificationChannel(
             NOTIFICATION_CHANNEL,
             if (arabic) "تذكيرات المهام" else "Task reminders",
             NotificationManager.IMPORTANCE_HIGH
-        )
+        ).apply { lockscreenVisibility = Notification.VISIBILITY_PRIVATE }
         val systemManager = context.getSystemService(NotificationManager::class.java) ?: return@withLock
         systemManager.createNotificationChannel(channel)
         if (systemManager.getNotificationChannel(NOTIFICATION_CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return@withLock
 
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        val message = reminderMessage(task.toDomain(), expectedAt, language, ZoneId.systemDefault())
+        // Private details are available in the notification, while Android can show this redacted
+        // version whenever the user's lock-screen privacy settings hide sensitive content.
+        val publicVersion = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setContentTitle("DayFlow")
+            .setContentText(message.publicBody)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .build()
         val notification = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
-            .setContentTitle(if (arabic) "حان وقت مهمتك" else "Task reminder")
-            .setContentText(task.title)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(task.title))
+            .setContentTitle(message.title)
+            .setContentText(message.body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message.body))
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
         if (launch != null) notification.setContentIntent(
             PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
