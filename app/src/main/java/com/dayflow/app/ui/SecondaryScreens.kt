@@ -35,7 +35,7 @@ import java.util.UUID
 private fun displayDate(date: LocalDate, language: AppLanguage, pattern: String): String =
     date.format(DateTimeFormatter.ofPattern(pattern, if (language == AppLanguage.AR) Locale.forLanguageTag("ar") else Locale.ENGLISH))
 
-private fun taskOverlapsDay(task: Task, day: Long): Boolean = day in task.startDate..task.endDate
+private fun taskOverlapsDay(task: Task, day: Long): Boolean = task.includesDay(day)
 
 private fun secondaryStatus(status: TaskStatus, language: AppLanguage): String = when (status) {
     TaskStatus.PENDING -> tr(language, "متبقية", "Pending")

@@ -72,20 +72,20 @@ fun HomeScreen(
     val taskClock = rememberTaskClock()
     val todayDate by rememberTaskToday(taskClock)
     val today = todayDate.toEpochDay()
-    val daily = remember(tasks, today) { tasks.filter { today in it.task.startDate..it.task.endDate } }
+    val daily = remember(tasks, today) { tasks.filter { it.task.includesDay(today) } }
     val doneToday = remember(daily) { daily.count { it.task.status == TaskStatus.COMPLETED } }
     val activeFilters = listOf(statusFilter, priorityFilter, categoryFilter, dateFilter).count { it != null }
     val filtered = remember(tasks, categories, query, statusFilter, priorityFilter, categoryFilter, dateFilter) {
         val q = query.trim()
         tasks.filter { item ->
             val task = item.task
-            (q.isBlank() || listOf(task.title, task.description, task.notes, task.failureReason,
+            (q.isBlank() || listOf(task.title, task.description, task.notes, task.failureReason, task.reminderNote,
                 categories.find { it.id == task.categoryId }?.name.orEmpty()).any { it.contains(q, true) } ||
                 item.subtasks.any { it.title.contains(q, true) }) &&
                 (statusFilter == null || task.status.name == statusFilter) &&
                 (priorityFilter == null || task.priority.name == priorityFilter) &&
                 (categoryFilter == null || task.categoryId == categoryFilter) &&
-                (dateFilter?.let { it in task.startDate..task.endDate } ?: true)
+                (dateFilter?.let(task::includesDay) ?: true)
         }.sortedWith(compareBy<TaskWithSubtasks> { it.task.status != TaskStatus.PENDING }
             .thenByDescending { it.task.priority.ordinal }.thenBy { it.task.startDate }.thenBy { it.task.title })
     }

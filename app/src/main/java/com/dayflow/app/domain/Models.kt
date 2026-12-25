@@ -49,8 +49,10 @@ interface TaskRepository {
     suspend fun importJson(json: String)
 }
 
-fun Task.includesDay(day: Long): Boolean = day in startDate..endDate
-fun Task.dayCount(): Long = if (endDate >= startDate) endDate - startDate + 1 else 0
+// A chosen midnight deadline starts the end date, so that date contains no scheduled time.
+fun Task.includesDay(day: Long): Boolean = day in startDate..endDate && !(day == endDate && endMinute == 0)
+fun Task.dayCount(): Long = if (endDate >= startDate)
+    (endDate - startDate + if (endMinute == 0) 0L else 1L).coerceAtLeast(0L) else 0L
 fun nextRepeatDate(day: Long, repeat: RepeatRule): Long? = when (repeat) {
     RepeatRule.NONE -> null
     RepeatRule.DAILY -> LocalDate.ofEpochDay(day).plusDays(1).toEpochDay()

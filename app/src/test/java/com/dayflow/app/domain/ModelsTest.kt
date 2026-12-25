@@ -14,6 +14,13 @@ class ModelsTest {
         assertFalse(task.includesDay(start + 4))
         assertEquals(0L, task.copy(endDate = start - 1).dayCount())
     }
+    @Test fun midnightDeadlineDoesNotOccupyEndDay() {
+        val task = Task(title = "Midnight", startDate = start, endDate = start + 1, endMinute = 0)
+        assertTrue(task.includesDay(start))
+        assertFalse(task.includesDay(start + 1))
+        assertEquals(1L, task.dayCount())
+        assertTrue(task.copy(endMinute = null).includesDay(start + 1))
+    }
     @Test fun recurrenceUsesCalendarMonths() {
         val january = LocalDate.of(2024, 1, 31).toEpochDay()
         assertEquals(LocalDate.of(2024, 2, 29).toEpochDay(), nextRepeatDate(january, RepeatRule.MONTHLY))
