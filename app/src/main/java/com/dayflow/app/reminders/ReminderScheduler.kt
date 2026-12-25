@@ -6,7 +6,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.util.Log
 import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -57,16 +56,8 @@ class ReminderScheduler @Inject constructor(@ApplicationContext private val cont
             val pending = PendingIntent.getBroadcast(context, 0, alarmIntent(taskId, time),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val trigger = time.coerceAtLeast(System.currentTimeMillis())
-            val allowedExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
-            if (allowedExact) {
-                try {
-                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending)
-                } catch (_: SecurityException) {
-                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending)
-                }
-            } else {
-                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending)
-            }
+            // Use an inexact alarm deliberately: no special exact-alarm access is required.
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending)
         } catch (_: RuntimeException) {
             // The persistent WorkManager fallback remains available.
             Log.w("DayFlow", "Unable to schedule system alarm")
