@@ -40,5 +40,6 @@ The first Android API 34 device run surfaced two failed checks: Compose's
 debug PreviewActivity was exported and a UI smoke test could not find its
 localized add-task button in the merged semantics tree. The debug manifest
 now makes both developer-only activities non-exported, and the UI smoke test
-uses stable semantics tags and waits for controls before clicking. These
-changes require a successful rerun to establish the final device result.
+uses stable semantics tags and waits for controls before clicking. The subsequent run 51801837891 passed all seven instrumentation tests, including both repaired checks.
+The separate ADB lifecycle sample did not start because the instrumentation runner removed the target
+APK after its tests; the workflow now reinstalls the APK explicitly before sampling.

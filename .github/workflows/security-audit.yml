@@ -76,7 +76,8 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash ./gradlew --no-daemon --no-build-cache --no-configuration-cache :app:connectedDebugAndroidTest :app:installDebug && bash security/device-smoke.sh 6 build/reports/security/device
+          # Connected tests may uninstall the target APK; reinstall it afterwards.
+          script: bash ./gradlew --no-daemon --no-build-cache --no-configuration-cache :app:connectedDebugAndroidTest && adb install -r app/build/outputs/apk/debug/app-debug.apk && bash security/device-smoke.sh 6 build/reports/security/device
       - name: Upload Android security/runtime evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

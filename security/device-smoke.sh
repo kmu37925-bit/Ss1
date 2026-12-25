@@ -4,14 +4,15 @@ set -euo pipefail
 package=com.dayflow.app
 activity="$package/.MainActivity"
 samples="${1:-6}"
-report="${2:-build/reports/dayflow-device-smoke}"
+report="${2:-build/reports/security/device}"
 [[ "$samples" =~ ^[1-9][0-9]*$ ]] && (( samples <= 30 )) || {
   echo "Usage: $0 [samples 1-30] [report-directory]" >&2
   exit 2
 }
 mkdir -p "$report"
 adb wait-for-device
-adb shell pm path "$package" | grep -q '^package:' || {
+installed_path="$(adb shell pm path "$package" | tr -d '\r')"
+grep -q '^package:' <<< "$installed_path" || {
   echo "Install DayFlow debug APK on a disposable emulator before running." >&2
   exit 1
 }
