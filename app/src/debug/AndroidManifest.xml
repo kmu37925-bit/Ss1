@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <!-- UI-test host must not be callable by other apps in the distributed debug APK. -->
+        <activity android:name="androidx.activity.ComponentActivity"
+            android:exported="false" tools:replace="android:exported"/>
+        <!-- Compose PreviewActivity is a developer tool, not a public entry point. -->
+        <activity android:name="androidx.compose.ui.tooling.PreviewActivity"
+            android:exported="false" tools:replace="android:exported"/>
+    </application>
+</manifest>

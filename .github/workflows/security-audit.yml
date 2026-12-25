@@ -1,0 +1,91 @@
+name: DayFlow advanced security audit
+on:
+  push:
+    branches: [main, 'feature/dayflow-android']
+    paths:
+      - 'app/**'
+      - 'security/**'
+      - '*.gradle.kts'
+      - 'gradlew'
+      - 'gradle.properties'
+      - '.github/workflows/security-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: dayflow-security-hardened-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  dependency-audit:
+    name: Resolved Maven dependency CVE audit (OSV)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Select JDK and SDK
+        shell: bash
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          test -f "$ANDROID_HOME/platforms/android-34/android.jar"
+      - name: Test dependency scanner
+        run: python3 -m unittest discover -s security -p 'test_scan_osv.py' -v
+      - name: Inventory resolved build and app Maven dependencies
+        run: bash ./gradlew --no-daemon --no-build-cache --no-configuration-cache -I security/dependencies.init.gradle dayflowSecurityInventory
+      - name: Query OSV and fail if vulnerabilities or incomplete audit
+        run: python3 security/scan_osv.py --inventory build/reports/security/maven-inventory.json --report build/reports/security/osv-report.json
+      - name: Upload dependency scan evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: DayFlow-dependency-security-report
+          path: build/reports/security/
+          if-no-files-found: warn
+          retention-days: 14
+  device-audit:
+    name: Android 14 emulator security and lifecycle smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Select JDK 17 and check SDK
+        shell: bash
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          test -f "$ANDROID_HOME/platforms/android-34/android.jar"
+      - name: Enable hardware acceleration on disposable runner
+        shell: bash
+        run: |
+          test -e /dev/kvm
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Run Android instrumented tests and lifecycle sample
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          # Connected tests may uninstall the target APK; reinstall it afterwards.
+          script: bash ./gradlew --no-daemon --no-build-cache --no-configuration-cache :app:connectedDebugAndroidTest && adb install -r app/build/outputs/apk/debug/app-debug.apk && bash security/device-smoke.sh 6 build/reports/security/device
+      - name: Upload Android security/runtime evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: DayFlow-device-security-report
+          path: |
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
+            build/reports/security/device/
+          if-no-files-found: warn
+          retention-days: 14

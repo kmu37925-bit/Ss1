@@ -1,0 +1,97 @@
+// Inventory the *selected* Maven component versions, not version declarations.
+// Gradle 8.7 public ResolutionResult API. The task deliberately resolves classpaths.
+import groovy.json.JsonOutput
+import org.gradle.api.GradleException
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.artifacts.result.UnresolvedDependencyResult
+
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    root.tasks.register('dayflowSecurityInventory') {
+        group = 'verification'
+        description = 'Resolve relevant classpaths and record selected Maven coordinates for OSV'
+        notCompatibleWithConfigurationCache('Inspects project configurations at execution time')
+        doLast {
+            def destination = new File(root.layout.buildDirectory.get().asFile,
+                'reports/security/maven-inventory.json')
+            destination.parentFile.mkdirs()
+            // An unsuccessful refresh must not be mistaken for a successful old inventory.
+            java.nio.file.Files.deleteIfExists(destination.toPath())
+            def app = root.findProject(':app')
+            if (app == null) throw new GradleException('Missing expected Android project :app')
+
+            def required = [
+                'debugCompileClasspath', 'debugRuntimeClasspath',
+                'releaseCompileClasspath', 'releaseRuntimeClasspath'
+            ]
+            required.each { name ->
+                def config = app.configurations.findByName(name)
+                if (config == null || !config.canBeResolved) {
+                    throw new GradleException("Required dependency configuration unavailable: :app:${name}")
+                }
+            }
+            def modules = [:]
+            def configs = []
+            def collect = { project, config, kind ->
+                if (!config.canBeResolved) return
+                def source = "${project.path == ':' ? '' : project.path}:${kind}:${config.name}"
+                def resolution = config.incoming.resolutionResult
+                def unresolved = resolution.allDependencies.findAll { it instanceof UnresolvedDependencyResult }
+                if (!unresolved.empty) {
+                    throw new GradleException("Dependency resolution incomplete: ${source} (${unresolved.size()} unresolved)")
+                }
+                def moduleCount = 0
+                def otherCount = 0
+                resolution.allComponents.each { component ->
+                    def id = component.id
+                    if (id instanceof ModuleComponentIdentifier) {
+                        // Keep scope associations for differentiating bundled, test, and build-time findings.
+                        def key = [id.group, id.module, id.version]
+                        if (!id.group || !id.module || !id.version) {
+                            throw new GradleException("Invalid selected dependency coordinate in ${source}")
+                        }
+                        if (!modules.containsKey(key)) {
+                            modules[key] = [group: id.group, artifact: id.module,
+                                            version: id.version, sources: new TreeSet<String>()]
+                        }
+                        modules[key].sources.add(source)
+                        moduleCount++
+                    } else if (!(id instanceof ProjectComponentIdentifier)) {
+                        otherCount++
+                    }
+                }
+                configs.add([source: source, kind: kind, name: config.name,
+                             project: project.path, module_count: moduleCount,
+                             non_maven_component_count: otherCount])
+            }
+            root.allprojects.sort { it.path }.each { project ->
+                // Android variants (including unit/instrumented tests) and known processor/compiler classpaths.
+                project.configurations.findAll { config ->
+                    def name = config.name.toLowerCase(java.util.Locale.ROOT)
+                    config.canBeResolved && (
+                        name.endsWith('compileclasspath') ||
+                        name.endsWith('runtimeclasspath') ||
+                        (name.contains('ksp') && name.contains('classpath')) ||
+                        name.startsWith('kotlincompiler') ||
+                        name.endsWith('annotationprocessorclasspath')
+                    )
+                }.sort { it.name }.each { collect(project, it, 'project') }
+                def script = project.buildscript.configurations.findByName('classpath')
+                if (script != null && script.canBeResolved) collect(project, script, 'buildscript')
+            }
+            if (modules.isEmpty()) throw new GradleException('Dependency inventory is empty')
+            def data = [
+                schema_version: 1,
+                gradle_version: gradle.gradleVersion,
+                configurations: configs.sort { it.source },
+                packages: modules.values().sort { a, b ->
+                    (a.group <=> b.group) ?: (a.artifact <=> b.artifact) ?: (a.version <=> b.version)
+                }.collect { [group: it.group, artifact: it.artifact, version: it.version,
+                              sources: it.sources.toList()] }
+            ]
+            destination.text = JsonOutput.prettyPrint(JsonOutput.toJson(data)) + '\n'
+            println("Maven inventory: ${data.packages.size()} unique selected versions from ${configs.size()} classpaths")
+        }
+    }
+}
