@@ -59,7 +59,21 @@ dependencies {
     androidTestImplementation("androidx.test:core:1.5.0")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20240303")
+    // JVM-only JSON implementation: fixes GHSA-ghc9-756g-vrcv (CVE-2026-59171).
+    testImplementation("org.json:json:20260719")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
 }
 ksp { arg("room.schemaLocation", file("schemas").absolutePath) }
+
+// Confine the patched Guava JRE distribution to annotation-processor classpaths.
+// GHSA-xxph-c9ww-hj94 is present in KSP's transitive Guava, not the APK runtime.
+configurations.configureEach {
+    if (name.contains("ksp", ignoreCase = true) && name.endsWith("Classpath", ignoreCase = true)) {
+        resolutionStrategy.eachDependency {
+            if (requested.group == "com.google.guava" && requested.name == "guava") {
+                useVersion("33.7.2-jre")
+                because("GHSA-xxph-c9ww-hj94: patched deserialization allocation limit")
+            }
+        }
+    }
+}

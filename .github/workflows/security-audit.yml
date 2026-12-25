@@ -13,7 +13,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: dayflow-security-${{ github.ref }}
+  group: dayflow-security-hardened-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   dependency-audit:
@@ -34,7 +34,7 @@ jobs:
       - name: Test dependency scanner
         run: python3 -m unittest discover -s security -p 'test_scan_osv.py' -v
       - name: Inventory resolved build and app Maven dependencies
-        run: bash ./gradlew --no-daemon -I security/dependencies.init.gradle dayflowSecurityInventory
+        run: bash ./gradlew --no-daemon --no-build-cache --no-configuration-cache -I security/dependencies.init.gradle dayflowSecurityInventory
       - name: Query OSV and fail if vulnerabilities or incomplete audit
         run: python3 security/scan_osv.py --inventory build/reports/security/maven-inventory.json --report build/reports/security/osv-report.json
       - name: Upload dependency scan evidence
@@ -76,7 +76,7 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash ./gradlew --no-daemon :app:connectedDebugAndroidTest :app:installDebug && bash security/device-smoke.sh 6 build/reports/security/device
+          script: bash ./gradlew --no-daemon --no-build-cache --no-configuration-cache :app:connectedDebugAndroidTest :app:installDebug && bash security/device-smoke.sh 6 build/reports/security/device
       - name: Upload Android security/runtime evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

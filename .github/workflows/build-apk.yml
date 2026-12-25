@@ -36,7 +36,7 @@ jobs:
           test -x "$ANDROID_HOME/build-tools/34.0.0/aapt2"
           java -version
       - name: Build, unit test and lint
-        run: bash ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+        run: bash ./gradlew --no-daemon --no-build-cache --no-configuration-cache :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
       - name: Verify APK signature, SDK and permissions
         shell: bash
         run: |
