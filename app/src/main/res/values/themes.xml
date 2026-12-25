@@ -6,6 +6,5 @@
         <item name="android:windowBackground">#F8FAF8</item>
         <item name="android:statusBarColor">#F8FAF8</item>
         <item name="android:navigationBarColor">#F8FAF8</item>
-        <item name="android:windowLightNavigationBar">true</item>
     </style>
 </resources>
