@@ -7,6 +7,7 @@ import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -17,7 +18,10 @@ class ReminderReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                reminderEntryPoint(context).delivery().deliver(id, expected)
+                val result = withTimeoutOrNull(7_000L) {
+                    reminderEntryPoint(context).delivery().deliver(id, expected)
+                }
+                if (result == null) Log.w("DayFlow", "Reminder preparation timed out; persistent work can retry")
             } catch (_: Exception) {
                 Log.w("DayFlow", "Reminder delivery failed; persistent work can retry")
             } finally {

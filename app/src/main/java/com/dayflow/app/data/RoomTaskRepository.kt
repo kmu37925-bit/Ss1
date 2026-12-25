@@ -110,10 +110,12 @@ class RoomTaskRepository @Inject constructor(
     }
 
     override suspend fun reconcileReminders() {
-        writeLock.withLock {
-            scheduler.ensurePeriodicWork()
-            dao.pendingReminders().forEach { task ->
-                scheduler.schedule(task.id, requireNotNull(task.reminderAt))
+        withContext(Dispatchers.IO) {
+            writeLock.withLock {
+                scheduler.ensurePeriodicWork()
+                dao.pendingReminders().forEach { task ->
+                    scheduler.schedule(task.id, requireNotNull(task.reminderAt))
+                }
             }
         }
     }
@@ -128,18 +130,20 @@ class RoomTaskRepository @Inject constructor(
     override suspend fun importJson(json: String) {
         // Decode and validate the entire import before touching existing data.
         val snapshot = withContext(Dispatchers.Default) { BackupCodec.decode(json) }
-        writeLock.withLock {
-            val previousIds = database.withTransaction {
-                val previous = dao.getAllTasks().map { it.task.id }
-                dao.clearTasks()
-                dao.clearCategories()
-                snapshot.categories.forEach { dao.upsertCategory(it.toEntity()) }
-                snapshot.tasks.forEach { persist(it, false) }
-                previous
+        withContext(Dispatchers.IO) {
+            writeLock.withLock {
+                val previousIds = database.withTransaction {
+                    val previous = dao.getAllTasks().map { it.task.id }
+                    dao.clearTasks()
+                    dao.clearCategories()
+                    snapshot.categories.forEach { dao.upsertCategory(it.toEntity()) }
+                    snapshot.tasks.forEach { persist(it, false) }
+                    previous
+                }
+                previousIds.forEach { scheduler.cancel(it, dismiss = true) }
+                dao.pendingReminders().forEach { scheduler.schedule(it.id, requireNotNull(it.reminderAt)) }
+                scheduler.ensurePeriodicWork()
             }
-            previousIds.forEach { scheduler.cancel(it, dismiss = true) }
-            dao.pendingReminders().forEach { scheduler.schedule(it.id, requireNotNull(it.reminderAt)) }
-            scheduler.ensurePeriodicWork()
         }
     }
 

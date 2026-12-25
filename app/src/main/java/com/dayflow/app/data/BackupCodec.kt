@@ -165,6 +165,9 @@ internal object BackupCodec {
         var inString = false
         var escape = false
         for (c in json) {
+            require(c.code >= 0x20 || (!inString && (c == '\t' || c == '\n' || c == '\r'))) {
+                "Invalid control character in backup"
+            }
             if (inString) {
                 if (escape) escape = false
                 else if (c == '\\') escape = true
@@ -179,7 +182,7 @@ internal object BackupCodec {
                     val expected = if (c == '}') '{' else '['
                     require(brackets.removeLastOrNull() == expected) { "Invalid backup structure" }
                 }
-                '\'', '/' -> error("Invalid JSON syntax")
+                '\'', '/', '#' -> error("Invalid JSON syntax")
             }
         }
         require(!inString && brackets.isEmpty()) { "Invalid backup structure" }

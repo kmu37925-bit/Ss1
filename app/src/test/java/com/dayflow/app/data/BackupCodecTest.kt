@@ -67,6 +67,15 @@ class BackupCodecTest {
     }
 
     @Test
+    fun commentsAndRawControlCharactersRejected() {
+        val json = BackupCodec.encode(snapshot)
+        assertThrows(IllegalStateException::class.java) { BackupCodec.decode("# comment\n" + json) }
+        assertThrows(IllegalArgumentException::class.java) { BackupCodec.decode(json + '\u0000' + "{}") }
+        val rawControl = json.replace("مهمة", "مهمة\u0001")
+        assertThrows(IllegalArgumentException::class.java) { BackupCodec.decode(rawControl) }
+    }
+
+    @Test
     fun invalidIntegerTypeRejected() {
         val root = JSONObject(BackupCodec.encode(snapshot))
         root.getJSONArray("tasks").getJSONObject(0).put("startDate", day.toString())

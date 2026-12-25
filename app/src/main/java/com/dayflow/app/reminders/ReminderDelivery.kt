@@ -17,6 +17,10 @@ import com.dayflow.app.domain.TaskStatus
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 
@@ -60,19 +64,23 @@ class ReminderDelivery @Inject constructor(
             PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         )
 
-        // Atomically claim a reminder so AlarmManager and WorkManager cannot notify twice.
-        if (dao.claimReminder(taskId, expectedAt) != 1) return@withLock
-        try {
-            // A final permission check handles a permission change during preparation.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            ) {
+        // Keep the cancellable preparation bounded, then finish the short claim/post/release
+        // operation even if a broadcast's timeout fires just after the database claim.
+        currentCoroutineContext().ensureActive()
+        withContext(NonCancellable) {
+            if (dao.claimReminder(taskId, expectedAt) != 1) return@withContext
+            try {
+                // A final permission check handles a permission change during preparation.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    dao.releaseReminder(taskId, expectedAt)
+                    return@withContext
+                }
+                manager.notify(taskId, 0, notification.build())
+            } catch (_: RuntimeException) {
                 dao.releaseReminder(taskId, expectedAt)
-                return@withLock
             }
-            manager.notify(taskId, 0, notification.build())
-        } catch (_: RuntimeException) {
-            dao.releaseReminder(taskId, expectedAt)
         }
     }
 }
