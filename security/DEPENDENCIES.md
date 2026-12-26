@@ -20,7 +20,16 @@ Limitations: excludes Android OS and SDK, Gradle's internal dependencies, arbitr
 
 Official [OSV batch API](https://google.github.io/osv.dev/post-v1-querybatch/) and [advisory detail API](https://google.github.io/osv.dev/get-v1-vulns/). Results are point-in-time, not a permanent security guarantee.
 
-## 2026-12-25 dependency finding triage
+## DayFlow 1.2 review branch
+
+Commit `c66b7e8` paired Kotlin and the Compose compiler plugin 2.4.21 with
+AGP 8.13.2, KSP 2.3.16 and Gradle 8.13. Its OSV scan reported zero matches
+among 347 Maven versions, including clearance of the earlier Kotlin plugin finding.
+The subsequent Compose BOM change to 2025.08.01 aligns the application and
+instrumentation dependencies to address a Compose runtime lint detector crash.
+Re-run dependency resolution, OSV and lint on this changed graph before accepting it.
+
+## Historical triage on 2026-12-25
 
 Initial OSV scan matched 64 package/advisory pairs in 333 selected Maven
 component versions. These are not 64 unique exploitable application defects:
@@ -45,7 +54,7 @@ Official releases/advisories: [Netty](https://netty.io/news/2026/12/07/4-1-142-F
 [jose4j](https://bitbucket.org/b_c/jose4j/downloads/?tab=tags), and
 [JDOM](https://github.com/hunterhacker/jdom/releases).
 
-**Residual Kotlin advisory:** [CVE-2026-53914 / GHSA-r937-wjx7-w2jp](https://github.com/advisories/GHSA-r937-wjx7-w2jp)
+**Kotlin advisory at the time:** [CVE-2026-53914 / GHSA-r937-wjx7-w2jp](https://github.com/advisories/GHSA-r937-wjx7-w2jp)
 is a moderate, build-tool-only unsafe-deserialization issue in Kotlin Gradle
 plugin build-cache metadata with a published fix starting at 2.4.20-Beta1.
 Upgrading there is a coordinated change in Kotlin, KSP, Compose compiler, AGP,
@@ -60,5 +69,5 @@ Re-scan of the hardened build on 2026-12-25 (run 51801525449): 331 selected
 Maven versions, 1 remaining match (GHSA-r937-wjx7-w2jp, Kotlin Gradle plugin
 1.9.24 in the root buildscript only). This verifies removal of 63 initial
 package/advisory matches, with none in APK runtime or compile classpaths.
-The audit remains nonzero for the acknowledged Kotlin advisory; no findings
+That audit was nonzero for the acknowledged Kotlin advisory; no findings
 were hidden or waived.

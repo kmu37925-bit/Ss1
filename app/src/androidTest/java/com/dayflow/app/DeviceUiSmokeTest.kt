@@ -34,6 +34,23 @@ class DeviceUiSmokeTest {
         try {
             runBlocking { withTimeout(10_000) { settings.setLanguage(AppLanguage.EN) } }
             awaitTag("counter-time")
+            // Only exercise a fresh timer on the disposable Actions emulator.
+            awaitText("Start")
+            awaitTag("counter-toggle").performClick()
+            awaitText("Pause")
+            compose.activityRule.scenario.recreate()
+            awaitText("Pause")
+            awaitTag("counter-toggle").performClick()
+            awaitText("Resume")
+            awaitTag("counter-toggle").performClick()
+            awaitText("Pause")
+            awaitTag("counter-reset").performScrollTo().performClick()
+            awaitText("Cancel")
+            compose.onNodeWithText("Cancel").performClick()
+            awaitText("Pause")
+            awaitTag("counter-reset").performScrollTo().performClick()
+            awaitTag("confirm-reset").performClick()
+            awaitText("Start")
             awaitTag("history").performClick()
             awaitText("Notification history")
             awaitTag("tab-tasks").performClick()

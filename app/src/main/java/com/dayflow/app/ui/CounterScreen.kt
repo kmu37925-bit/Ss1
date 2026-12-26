@@ -100,13 +100,13 @@ fun CounterScreen(vm: DayFlowViewModel, language: AppLanguage) {
                 else -> t("استئناف", "Resume")
             })
         }
-        if (!idle) OutlinedButton(onClick = { reset = true }, Modifier.fillMaxWidth()) {
+        if (!idle) OutlinedButton(onClick = { reset = true }, Modifier.fillMaxWidth().testTag("counter-reset")) {
             Text(t("إعادة ضبط", "Reset"))
         }
     }
     if (reset) AlertDialog(onDismissRequest = { reset = false },
         title = { Text(t("تصفير العداد؟", "Reset elapsed time?")) },
-        confirmButton = { TextButton(onClick = {
+        confirmButton = { TextButton(modifier = Modifier.testTag("confirm-reset"), onClick = {
             reset = false
             manual = false
             vm.changeCounter(timer, reset = true)

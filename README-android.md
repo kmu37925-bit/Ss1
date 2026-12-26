@@ -31,10 +31,10 @@ app/src/main/java/com/dayflow/app/
 app/src/test/    JUnit tests (domain, recurrence, backup)
 .github/workflows/build-apk.yml
 ```
-Kotlin 2.4.21 · Compose Material 3 · AGP 8.13.2 · Gradle 8.13 · JDK 17 · KSP · Room · Hilt · DataStore · WorkManager · Navigation Compose. minSdk 26، compileSdk/targetSdk 34.
+Kotlin 2.4.21 · Compose BOM 2025.08.01 · Material 3 · AGP 8.13.2 · Gradle 8.13 · JDK 17 · KSP · Room · Hilt · DataStore · WorkManager · Navigation Compose. minSdk 26، compileSdk 36، targetSdk 34.
 
 ## تشغيل المطور
-يتطلب Android SDK Platform 34 وBuild Tools 34.0.0 وJDK 17.
+يتطلب Android SDK Platform 36 وBuild Tools 34.0.0 وJDK 17.
 ```bash
 bash ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
@@ -54,9 +54,9 @@ bash ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDe
 
 ## التدقيق الأمني المتقدم
 
-راجِع [تقرير منهجية تدقيق MASVS وفحص التبعيات واختبارات المحاكي](security/AUDIT.md). يرفع سير العمل الأمني التقارير عند كل دفع إلى فرعي التطبيق والرئيسي.
+راجِع [تقرير منهجية تدقيق MASVS وفحص التبعيات واختبارات المحاكي](security/AUDIT.md). يرفع سير العمل الأمني التقارير عند كل دفع إلى فرع المراجعة أو فرع التطبيق أو الفرع الرئيسي عند تغيير الملفات المشمولة.
 
-## DayFlow 1.1 — live task timing
+## DayFlow 1.1 — historical changes to task timing
 
 - Each task has a live elapsed-time bar and countdown in days, hours, minutes and seconds, separate from actual task/subtask completion.
 - Optional start and end clock times (hour/minute) refine the existing inclusive date range; leaving them unset preserves all-day schedules.
