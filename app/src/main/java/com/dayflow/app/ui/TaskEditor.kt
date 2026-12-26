@@ -59,10 +59,14 @@ fun TaskEditor(
     var description by rememberSaveable(original?.id, initialDay) { mutableStateOf(original?.description.orEmpty()) }
     var notes by rememberSaveable(original?.id, initialDay) { mutableStateOf(original?.notes.orEmpty()) }
     var failureReason by rememberSaveable(original?.id, initialDay) { mutableStateOf(original?.failureReason.orEmpty()) }
-    var start by rememberSaveable(original?.id, initialDay) { mutableStateOf(original?.startDate ?: initialDay) }
-    var end by rememberSaveable(original?.id, initialDay) { mutableStateOf(original?.endDate ?: initialDay) }
-    var startMinute by rememberSaveable(original?.id, initialDay) { mutableStateOf(original?.startMinute) }
-    var endMinute by rememberSaveable(original?.id, initialDay) { mutableStateOf(original?.endMinute) }
+    val openedText = rememberSaveable(id) { LocalDateTime.now(zone).withSecond(0).withNano(0).toString() }
+    val opened = remember(openedText) { LocalDateTime.parse(openedText) }
+    val today = opened.toLocalDate().toEpochDay()
+    val minute = opened.hour * 60 + opened.minute
+    var start by rememberSaveable(id) { mutableStateOf(original?.startDate ?: today) }
+    var end by rememberSaveable(id) { mutableStateOf(original?.endDate ?: today) }
+    var startMinute by rememberSaveable(id) { mutableStateOf(if (original == null) minute else original.startMinute) }
+    var endMinute by rememberSaveable(id) { mutableStateOf(if (original == null) minute else original.endMinute) }
     var priorityName by rememberSaveable(original?.id, initialDay) { mutableStateOf((original?.priority ?: Priority.MEDIUM).name) }
     var categoryId by rememberSaveable(original?.id, initialDay) { mutableStateOf(original?.categoryId) }
     var repeatName by rememberSaveable(original?.id, initialDay) { mutableStateOf((original?.repeat ?: RepeatRule.NONE).name) }
@@ -87,7 +91,7 @@ fun TaskEditor(
     }
     val deadline = schedule.endInstant(zone)
     val durationSeconds = Duration.between(schedule.startInstant(zone), deadline).seconds
-    val validDate = schedule.hasValidSchedule() && durationSeconds > 0L
+    val validDate = schedule.hasValidSchedule() && durationSeconds >= 0L
     val validReminder = reminderAt?.let(DataLimits::isValidReminderAt) ?: true
     val hasBlankSubtasks = subtasks.any { it.title.isBlank() }
     val valid = title.isNotBlank() && validDate && validReminder && !hasBlankSubtasks && (subtaskText.isBlank() || subtasks.size < 100) &&
@@ -107,10 +111,13 @@ fun TaskEditor(
     fun setReminder(date: LocalDate, time: LocalTime) {
         reminderAt = LocalDateTime.of(date, time.withSecond(0).withNano(0)).atZone(zone).toInstant().toEpochMilli()
     }
-    fun defaultReminder(): LocalDateTime {
-        val now = LocalDateTime.now(zone).plusHours(1).withSecond(0).withNano(0)
-        val day = LocalDate.ofEpochDay(start)
-        return if (day.isAfter(now.toLocalDate())) LocalDateTime.of(day, LocalTime.of(9, 0)) else now
+    var removingSubtask by rememberSaveable(id) { mutableStateOf<String?>(null) }
+    subtasks.firstOrNull { it.id == removingSubtask }?.let { subtask ->
+        AlertDialog(onDismissRequest = { removingSubtask = null },
+            title = { Text(tr(language, "حذف المهمة الفرعية؟", "Delete subtask?")) },
+            text = { Text(subtask.title) },
+            confirmButton = { TextButton(onClick = { subtasks.remove(subtask); removingSubtask = null }) { Text(tr(language, "حذف", "Delete")) } },
+            dismissButton = { TextButton(onClick = { removingSubtask = null }) { Text(tr(language, "إلغاء", "Cancel")) } })
     }
     Scaffold(contentWindowInsets = WindowInsets(0, 0, 0, 0), topBar = {
         TopAppBar(title = { Text(if (original == null) tr(language,"مهمة جديدة", "New task") else tr(language,"تعديل المهمة", "Edit task")) },
@@ -166,21 +173,26 @@ fun TaskEditor(
                     listOf(null to tr(language,"بدون تصنيف", "Uncategorized")) + categories.map { it.id to it.name }, { categoryId = it })
             }
             EditorSection(tr(language,"الجدول الزمني", "Schedule"), Icons.Default.CalendarToday) {
-                DateButton(tr(language,"تاريخ البداية", "Start date"), LocalDate.ofEpochDay(start).toString()) {
-                    datePicker(start) { start = it; if (end < start) end = start }
+                if (original == null && initialDay != today) {
+                    TextButton(onClick = { start = initialDay; end = initialDay }) {
+                        Text(tr(language, "استخدام تاريخ التقويم", "Use calendar date") + " " + LocalDate.ofEpochDay(initialDay))
+                    }
+                }
+                DateButton(tr(language,"تاريخ البداية", "Start date"), start, language, { start = it }) {
+                    datePicker(start) { start = it }
                 }
                 OptionalTimeButton(
                     label = tr(language, "وقت البداية", "Start time"),
-                    value = startMinute?.let(::minuteLabel) ?: "00:00",
+                    value = startMinute ?: 0, language = language, onEnter = { startMinute = it },
                     resetLabel = tr(language, "بداية اليوم", "Start of day"),
                     onReset = if (startMinute != null) ({ startMinute = null }) else null
                 ) {
                     timePicker(LocalTime.ofSecondOfDay((startMinute ?: 0).toLong() * 60)) { startMinute = it.hour * 60 + it.minute }
                 }
-                DateButton(tr(language,"تاريخ النهاية", "End date"), LocalDate.ofEpochDay(end).toString()) { datePicker(end) { end = it } }
+                DateButton(tr(language,"تاريخ النهاية", "End date"), end, language, { end = it }) { datePicker(end) { end = it } }
                 OptionalTimeButton(
                     label = tr(language, "وقت النهاية", "End time"),
-                    value = endMinute?.let(::minuteLabel) ?: "24:00",
+                    value = endMinute, language = language, onEnter = { endMinute = it },
                     resetLabel = tr(language, "نهاية اليوم", "End of day"),
                     onReset = if (endMinute != null) ({ endMinute = null }) else null
                 ) {
@@ -193,7 +205,7 @@ fun TaskEditor(
                             Text(durationLabel(durationSeconds, language), style = MaterialTheme.typography.bodyLarge)
                         }
                     }
-                } else Text(tr(language,"يجب أن يكون موعد النهاية بعد موعد البداية", "End must be later than start"),
+                } else Text(tr(language,"لا يمكن أن تسبق النهاية البداية", "End cannot precede start"),
                     color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 val repeatOptions = RepeatRule.entries.map { rule -> rule.name to when (rule) {
                     RepeatRule.NONE -> tr(language,"بدون تكرار", "Does not repeat")
@@ -213,19 +225,24 @@ fun TaskEditor(
                     }
                     Switch(checked = reminderAt != null, onCheckedChange = { enabled ->
                         if (enabled) {
-                            val default = defaultReminder()
-                            setReminder(default.toLocalDate(), default.toLocalTime())
+                            setReminder(opened.toLocalDate(), opened.toLocalTime())
                         } else reminderAt = null
                     })
                 }
-                // The time button is also the direct way to enable an alarm. Only confirmation changes the draft.
-                OutlinedButton(onClick = {
-                    val chosen = reminderDateTime ?: defaultReminder()
-                    timePicker(chosen.toLocalTime()) { setReminder(chosen.toLocalDate(), it) }
-                }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Alarm, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-                    Text(tr(language,"وقت المنبه", "Alarm time"), Modifier.weight(1f))
-                    Text(reminderDateTime?.toLocalTime()?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: tr(language, "اختيار", "Choose"))
+                val chosen = reminderDateTime ?: opened
+                val alarmLabel = tr(language, "وقت المنبه", "Alarm time")
+                val alarmTime = minuteLabel(chosen.hour * 60 + chosen.minute)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = {
+                        timePicker(chosen.toLocalTime()) { setReminder(chosen.toLocalDate(), it) }
+                    }, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.Alarm, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                        Text(alarmLabel, Modifier.weight(1f))
+                        Text(alarmTime)
+                    }
+                    NumericPickerButton(alarmLabel, alarmTime, language, {
+                        setReminder(chosen.toLocalDate(), LocalTime.ofSecondOfDay(it * 60))
+                    })
                 }
                 OutlinedButton(onClick = { reminderAt = deadline.toEpochMilli() },
                     modifier = Modifier.fillMaxWidth(), enabled = validDate && DataLimits.isValidReminderAt(deadline.toEpochMilli()) && deadline.isAfter(Instant.now())) {
@@ -235,7 +252,8 @@ fun TaskEditor(
                 Text(tr(language, "يضبط تنبيهاً على موعد النهاية الحالي؛ أعد ضبطه إذا تغيّر الموعد.", "Uses the current deadline; set it again if the deadline changes."),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (reminderDateTime != null) {
-                    DateButton(tr(language,"تاريخ التذكير", "Reminder date"), reminderDateTime.toLocalDate().toString()) {
+                    DateButton(tr(language,"تاريخ التذكير", "Reminder date"), reminderDateTime.toLocalDate().toEpochDay(), language,
+                        { setReminder(LocalDate.ofEpochDay(it), reminderDateTime.toLocalTime()) }, 1970, LocalDate.of(2201, 1, 1)) {
                         datePicker(reminderDateTime.toLocalDate().toEpochDay(), minimumYear = 1970, maximum = LocalDate.of(2201, 1, 1)) { setReminder(LocalDate.ofEpochDay(it), reminderDateTime.toLocalTime()) }
                     }
                     if (!validReminder) Text(tr(language, "اختر تاريخ ووقت تنبيه ضمن النطاق المدعوم", "Choose a supported alarm date and time"),
@@ -263,7 +281,7 @@ fun TaskEditor(
                             OutlinedTextField(value = subtask.title, onValueChange = { if (it.length <= 200) subtasks[index] = subtask.copy(title = it) },
                                 modifier = Modifier.weight(1f), singleLine = true, isError = attempted && subtask.title.isBlank(),
                                 label = { Text(tr(language,"مهمة فرعية", "Subtask")) })
-                            IconButton(onClick = { subtasks.removeAt(index) }) { Icon(Icons.Default.Close, tr(language,"حذف المهمة الفرعية", "Remove subtask")) }
+                            IconButton(onClick = { removingSubtask = subtask.id }) { Icon(Icons.Default.Close, tr(language,"حذف المهمة الفرعية", "Remove subtask")) }
                         }
                     }
                 }
@@ -302,12 +320,13 @@ private fun durationLabel(seconds: Long, language: AppLanguage): String {
 }
 
 @Composable
-private fun OptionalTimeButton(label: String, value: String, resetLabel: String, onReset: (() -> Unit)?, onClick: () -> Unit) {
+private fun OptionalTimeButton(label: String, value: Int?, language: AppLanguage, onEnter: (Int) -> Unit, resetLabel: String, onReset: (() -> Unit)?, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         OutlinedButton(onClick = onClick, modifier = Modifier.weight(1f)) {
             Icon(Icons.Default.Schedule, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-            Text(label, Modifier.weight(1f)); Text(value)
+            Text(label, Modifier.weight(1f)); Text(value?.let(::minuteLabel) ?: resetLabel)
         }
+        NumericPickerButton(label, minuteLabel(value ?: 1439), language, { onEnter(it.toInt()) })
         if (onReset != null) IconButton(onClick = onReset) { Icon(Icons.Default.Restore, resetLabel) }
     }
 }
@@ -326,11 +345,16 @@ private fun EditorSection(title: String, icon: androidx.compose.ui.graphics.vect
 }
 
 @Composable
-private fun DateButton(label: String, date: String, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Icon(Icons.Default.CalendarToday, null, Modifier.size(17.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(label, Modifier.weight(1f)); Text(date)
+private fun DateButton(label: String, day: Long, language: AppLanguage, onEnter: (Long) -> Unit,
+                       minimumYear: Int = 1900, maximum: LocalDate = LocalDate.of(2200, 12, 31), onClick: () -> Unit) {
+    val date = LocalDate.ofEpochDay(day).toString()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(onClick = onClick, modifier = Modifier.weight(1f)) {
+            Icon(Icons.Default.CalendarToday, null, Modifier.size(17.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(label, Modifier.weight(1f)); Text(date)
+        }
+        NumericPickerButton(label, date, language, onEnter, minimumYear, maximum)
     }
 }
 

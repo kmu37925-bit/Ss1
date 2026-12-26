@@ -311,6 +311,7 @@ fun SettingsScreen(
     onSaveCategory: (Category) -> Unit,
     onDeleteCategory: (String) -> Unit,
     onBackup: () -> Unit,
+    onEncryptedBackup: () -> Unit,
     onRestore: () -> Unit
 ) {
     var editingCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -365,6 +366,9 @@ fun SettingsScreen(
                     Text(tr(language, "النسخ الاحتياطي والاستعادة", "Backup & restore"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(tr(language, "اختر مكان حفظ ملف JSON بنفسك. لا يُشفّر الملف تلقائياً وقد يتضمن ملاحظات شخصية؛ احفظه في مكان آمن.", "Choose where to save your JSON file. It is not automatically encrypted and may contain personal notes; keep it somewhere safe."), style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
                     Button(onClick = onBackup, modifier = Modifier.fillMaxWidth()) { Text(tr(language, "تصدير نسخة احتياطية (JSON)", "Export backup (JSON)")) }
+                    Button(onClick = onEncryptedBackup, modifier = Modifier.fillMaxWidth()) {
+                        Text(tr(language, "تصدير مشفّر بكلمة مرور", "Export with password"))
+                    }
                     OutlinedButton(onClick = { confirmRestore = true }, modifier = Modifier.fillMaxWidth()) { Text(tr(language, "استيراد نسخة احتياطية", "Import backup")) }
                 }
             }
@@ -387,7 +391,7 @@ fun SettingsScreen(
     if (confirmRestore) AlertDialog(
         onDismissRequest = { confirmRestore = false },
         title = { Text(tr(language, "استعادة نسخة احتياطية؟", "Restore backup?")) },
-        text = { Text(tr(language, "قد تستبدل الاستعادة البيانات المحلية الحالية. صدّر نسخة أولاً لتحتفظ بمهامك الحالية.", "Restoring may replace your current local data. Export a backup first to keep your existing tasks.")) },
+        text = { Text(tr(language, "ستستبدل الاستعادة المهام والتصنيفات، وكذلك العداد والسجل عند تضمينهما. صدّر نسخة أولاً لتحتفظ بمهامك الحالية.", "Restore replaces tasks and categories, plus timer and history when included. Export a backup first to keep your existing tasks.")) },
         confirmButton = { TextButton(onClick = { confirmRestore = false; onRestore() }) { Text(tr(language, "متابعة", "Continue")) } },
         dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text(tr(language, "إلغاء", "Cancel")) } }
     )

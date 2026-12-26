@@ -15,7 +15,9 @@ import org.json.JSONTokener
 
 internal data class BackupSnapshot(
     val tasks: List<TaskWithSubtasks>,
-    val categories: List<Category>
+    val categories: List<Category>,
+    val counter: Counter? = null,
+    val history: List<Notice>? = null
 )
 
 internal class ReminderLimitExceededException : IllegalArgumentException("Too many active reminders")
@@ -127,7 +129,18 @@ internal object BackupCodec {
                 .put("reminderNote", task.reminderNote)
                 .put("subtasks", subtasks))
         }
-        return JSONObject().put("schemaVersion", 2).put("categories", categories).put("tasks", tasks).toString()
+        val root = JSONObject().put("categories", categories).put("tasks", tasks)
+        val timer = snapshot.counter
+        if (timer == null && snapshot.history == null) return root.put("schemaVersion", 2).toString()
+        requireNotNull(timer)
+        val records = JSONArray()
+        requireNotNull(snapshot.history).forEach { row ->
+            records.put(JSONObject().put("id", row.taskId).put("due", row.due).put("title", row.title)
+                .put("details", row.details).put("note", row.note).put("state", row.state).put("updated", row.updated))
+        }
+        return root.put("schemaVersion", 3).put("history", records)
+            .put("counter", JSONObject().put("elapsed", timer.elapsed).put("running", timer.running)
+                .put("utc", timer.utc).put("uncertain", timer.uncertain)).toString()
     }
 
     fun decode(json: String): BackupSnapshot {
@@ -137,7 +150,7 @@ internal object BackupCodec {
         val root = input.nextValue() as? JSONObject ?: error("Invalid backup")
         require(input.nextClean() == '\u0000') { "Unexpected data after backup" }
         val version = root.integer("schemaVersion")
-        require(version == 1L || version == 2L) { "Unsupported backup version" }
+        require(version in 1L..3L) { "Unsupported backup version" }
 
         val categoryArray = root.getJSONArray("categories")
         val taskArray = root.getJSONArray("tasks")
@@ -166,9 +179,9 @@ internal object BackupCodec {
                 status = TaskStatus.valueOf(o.string("status")), repeat = RepeatRule.valueOf(o.string("repeat")),
                 reminderAt = o.nullableInteger("reminderAt"), notes = o.string("notes"),
                 failureReason = o.string("failureReason"), completedAt = o.nullableInteger("completedAt"),
-                startMinute = if (version == 2L) o.nullableMinute("startMinute") else null,
-                endMinute = if (version == 2L) o.nullableMinute("endMinute") else null,
-                reminderNote = if (version == 2L) o.string("reminderNote") else ""
+                startMinute = if (version >= 2L) o.nullableMinute("startMinute") else null,
+                endMinute = if (version >= 2L) o.nullableMinute("endMinute") else null,
+                reminderNote = if (version >= 2L) o.string("reminderNote") else ""
             )
             require(taskIds.add(task.id)) { "Duplicate task identifier" }
             require(task.categoryId == null || task.categoryId in ids) { "Unknown category" }
@@ -184,7 +197,29 @@ internal object BackupCodec {
             }
             TaskWithSubtasks(task = task, subtasks = subtasks).also(DataLimits::checkItem)
         }
-        return BackupSnapshot(tasks, categories)
+        if (version < 3) {
+            require(!root.has("counter") && !root.has("history"))
+            return BackupSnapshot(tasks, categories)
+        }
+        val c = root.getJSONObject("counter")
+        val timer = Counter(elapsed = c.integer("elapsed"), running = c.get("running") as Boolean,
+            utc = c.integer("utc"), uncertain = c.get("uncertain") as Boolean)
+        require(timer.elapsed in 0L..20_000_000_000_000L && DataLimits.isValidReminderAt(timer.utc))
+        val records = root.getJSONArray("history")
+        val keys = HashSet<Pair<String, Long>>()
+        val rows = (0 until records.length()).map { index ->
+            val r = records.getJSONObject(index)
+            val row = Notice(r.string("id"), r.integer("due"), r.string("title"), r.string("details"),
+                r.string("note"), r.string("state"), r.integer("updated"))
+            DataLimits.checkId(row.taskId)
+            DataLimits.checkName(row.title)
+            require(keys.add(row.taskId to row.due))
+            require(DataLimits.isValidReminderAt(row.due) && DataLimits.isValidReminderAt(row.updated))
+            require(row.details.length <= DataLimits.MAX_TEXT && row.note.length <= DataLimits.MAX_REMINDER_NOTE)
+            Delivery.valueOf(row.state)
+            row
+        }
+        return BackupSnapshot(tasks, categories, timer, rows)
     }
 
     fun checkSize(json: String) {

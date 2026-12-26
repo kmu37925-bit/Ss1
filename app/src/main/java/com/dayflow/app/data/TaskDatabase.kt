@@ -86,6 +86,34 @@ data class TaskRow(
 
 @Dao
 interface TaskDao {
+    @Query("SELECT * FROM counter WHERE id=1")
+    fun observeCounter(): Flow<Counter?>
+
+    @Query("SELECT * FROM counter WHERE id=1")
+    suspend fun counter(): Counter?
+
+    @Upsert
+    suspend fun putCounter(value: Counter)
+
+    @Query("SELECT * FROM history ORDER BY updated DESC, due DESC")
+    fun history(): Flow<List<Notice>>
+
+    @Query("SELECT * FROM history ORDER BY updated DESC, due DESC")
+    suspend fun notices(): List<Notice>
+
+    @Upsert
+    suspend fun record(value: Notice)
+
+    @Query("DELETE FROM history")
+    suspend fun clearHistory()
+
+    @Query("UPDATE history SET state='CANCELLED', updated=:now WHERE taskId=:id AND state IN ('SCHEDULED','BLOCKED','FAILED')")
+    suspend fun cancelHistory(id: String, now: Long)
+
+    @Query("SELECT state FROM history WHERE taskId=:id AND due=:due")
+    suspend fun noticeState(id: String, due: Long): String?
+
+
     @Transaction
     @Query("SELECT * FROM tasks ORDER BY startDate, endDate, title, id")
     fun observeTasks(): Flow<List<TaskRow>>
@@ -160,11 +188,25 @@ interface TaskDao {
     suspend fun releaseReminder(id: String, expected: Long)
 }
 
-@Database(entities = [TaskEntity::class, SubtaskEntity::class, CategoryEntity::class], version = 2, exportSchema = false)
+@Database(entities = [TaskEntity::class, SubtaskEntity::class, CategoryEntity::class, Counter::class, Notice::class], version = 3, exportSchema = false)
 abstract class TaskDatabase : RoomDatabase() {
     abstract fun taskDao(): TaskDao
 
     companion object {
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE counter (id INTEGER NOT NULL PRIMARY KEY,
+                    elapsed INTEGER NOT NULL, running INTEGER NOT NULL, utc INTEGER NOT NULL,
+                    uptime INTEGER NOT NULL, boot INTEGER NOT NULL, uncertain INTEGER NOT NULL)""")
+                db.execSQL("""CREATE TABLE history (taskId TEXT NOT NULL, due INTEGER NOT NULL,
+                    title TEXT NOT NULL, details TEXT NOT NULL, note TEXT NOT NULL, state TEXT NOT NULL,
+                    updated INTEGER NOT NULL, PRIMARY KEY(taskId,due))""")
+                db.execSQL("""INSERT INTO history SELECT id,reminderAt,title,description,reminderNote,
+                    'SCHEDULED',strftime('%s','now')*1000 FROM tasks WHERE status='PENDING'
+                    AND reminderAt IS NOT NULL AND reminderDelivered=0""")
+            }
+        }
+
         /** Preserve tasks, categories, reminder state and subtasks from the initial app. */
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {

@@ -57,13 +57,26 @@ class TaskTimeProgressTest {
         assertEquals(0L, failed.remainingSeconds)
     }
 
-    @Test fun boundsAndPositiveTimeAreValidated() {
+    @Test fun boundsAndChronologicalOrderAreValidated() {
         assertFalse(timed.copy(startMinute = -1).hasValidSchedule())
         assertFalse(timed.copy(endMinute = 1440).hasValidSchedule())
-        assertFalse(timed.copy(endMinute = timed.startMinute).hasValidSchedule())
-        assertFalse(timed.copy(startMinute = null, endMinute = 0).hasValidSchedule())
+        assertFalse(timed.copy(endMinute = 539).hasValidSchedule())
+        assertTrue(timed.copy(endMinute = timed.startMinute).hasValidSchedule())
+        assertTrue(timed.copy(startMinute = null, endMinute = 0).hasValidSchedule())
         assertTrue(timed.copy(startMinute = 1439, endMinute = null).hasValidSchedule())
         assertTrue(timed.copy(startMinute = 1439, endMinute = 0, endDate = day + 1).hasValidSchedule())
+    }
+
+    @Test fun midnightInstantIsVisibleWithoutDivisionByZero() {
+        val point = timed.copy(startMinute = 0, endMinute = 0)
+        assertTrue(point.includesDay(day))
+        assertEquals(1L, point.dayCount())
+        val at = point.startInstant(utc)
+        assertEquals(TaskTimePhase.UPCOMING, point.timeProgress(at.minusSeconds(1), utc).phase)
+        val progress = point.timeProgress(at, utc)
+        assertEquals(TaskTimePhase.ENDED, progress.phase)
+        assertEquals(0L, progress.totalSeconds)
+        assertTrue(progress.fraction.isFinite())
     }
 
     @Test fun daylightSavingSpringAndAutumnUseRealElapsedTime() {

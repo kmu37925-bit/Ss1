@@ -113,7 +113,7 @@ class BackupCodecTest {
         val root = JSONObject(BackupCodec.encode(snapshot))
         root.getJSONArray("tasks").getJSONObject(0).apply {
             put("startMinute", 60)
-            put("endMinute", 60)
+            put("endMinute", 59)
             put("endDate", day)
         }
         assertThrows(IllegalArgumentException::class.java) { BackupCodec.decode(root.toString()) }

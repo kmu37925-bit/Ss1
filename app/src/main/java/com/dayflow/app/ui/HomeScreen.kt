@@ -66,6 +66,7 @@ fun HomeScreen(
     var categoryFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var dateFilter by rememberSaveable { mutableStateOf<Long?>(null) }
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
+    var deletingId by rememberSaveable { mutableStateOf<String?>(null) }
     var failedTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     val failedItem = tasks.firstOrNull { it.task.id == failedTaskId }
     val snackbar = remember { SnackbarHostState() }
@@ -180,12 +181,11 @@ fun HomeScreen(
             items(filtered, key = { it.task.id }) { item ->
                 val latestItem by rememberUpdatedState(item)
                 val latestToggle by rememberUpdatedState<(TaskWithSubtasks) -> Unit>({ toggle(it) })
-                val latestRemove by rememberUpdatedState<(TaskWithSubtasks) -> Unit>({ remove(it) })
                 val dismissState = rememberSwipeToDismissBoxState(
                     confirmValueChange = { value ->
                         when (value) {
                             SwipeToDismissBoxValue.StartToEnd -> latestToggle(latestItem)
-                            SwipeToDismissBoxValue.EndToStart -> latestRemove(latestItem)
+                            SwipeToDismissBoxValue.EndToStart -> Unit
                             SwipeToDismissBoxValue.Settled -> Unit
                         }
                         false
@@ -194,22 +194,38 @@ fun HomeScreen(
                 )
                 SwipeToDismissBox(
                     state = dismissState,
+                    modifier = Modifier.testTag("task-swipe"),
+                    enableDismissFromEndToStart = false,
                     backgroundContent = {
-                        val deleting = dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart
-                        val bg = if (deleting) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
-                        val fg = if (deleting) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer
-                        Box(Modifier.fillMaxSize().background(bg, RoundedCornerShape(20.dp)).padding(horizontal = 20.dp),
-                            contentAlignment = if (deleting) Alignment.CenterEnd else Alignment.CenterStart) {
-                            Icon(if (deleting) Icons.Default.Delete else Icons.Default.Done, null, tint = fg)
+                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(20.dp)).padding(horizontal = 20.dp),
+                            contentAlignment = Alignment.CenterStart) {
+                            Icon(Icons.Default.Done, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
                     }
                 ) {
                     TaskListCard(item, categories.find { it.id == item.task.categoryId }, language, taskClock,
-                        onEdit = { onEdit(item) }, onComplete = { toggle(item) }, onDelete = { remove(item) },
+                        onEdit = { onEdit(item) }, onComplete = { toggle(item) }, onDelete = { deletingId = item.task.id },
                         onFail = { failedTaskId = item.task.id })
                 }
             }
         }
+    }
+    tasks.firstOrNull { it.task.id == deletingId }?.let { item ->
+        AlertDialog(
+            onDismissRequest = { deletingId = null },
+            title = { Text(tr(language, "حذف المهمة؟", "Delete task?")) },
+            text = { Text(item.task.title) },
+            confirmButton = {
+                TextButton(onClick = { deletingId = null; remove(item) }, modifier = Modifier.testTag("confirm-delete")) {
+                    Text(tr(language, "حذف", "Delete"), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingId = null }, modifier = Modifier.testTag("cancel-delete")) {
+                    Text(tr(language, "إلغاء", "Cancel"))
+                }
+            }
+        )
     }
     if (filtersOpen) {
         val context = LocalContext.current
@@ -315,12 +331,14 @@ private fun TaskListCard(item: TaskWithSubtasks, category: Category?, language: 
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+                IconButton(onClick = onDelete, modifier = Modifier.testTag("delete-task")) {
+                    Icon(Icons.Default.Delete, tr(language, "حذف المهمة", "Delete task"), tint = MaterialTheme.colorScheme.error)
+                }
                 Box {
                     IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, tr(language,"خيارات المهمة", "Task options")) }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(text = { Text(tr(language,"تعديل", "Edit")) }, onClick = { menuOpen = false; onEdit() }, leadingIcon = { Icon(Icons.Default.Edit, null) })
                         DropdownMenuItem(text = { Text(tr(language,"تسجيل عدم الإنجاز", "Log failure")) }, onClick = { menuOpen = false; onFail() }, leadingIcon = { Icon(Icons.Default.Flag, null) })
-                        DropdownMenuItem(text = { Text(tr(language,"حذف", "Delete")) }, onClick = { menuOpen = false; onDelete() }, leadingIcon = { Icon(Icons.Default.Delete, null) })
                     }
                 }
             }

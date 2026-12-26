@@ -24,6 +24,13 @@ class ReminderMessageTest {
         assertFalse(message.publicBody.contains(task.reminderNote))
     }
 
+    @Test fun afternoonTimeAlwaysUses24HourClock() {
+        val afternoon = task.copy(endMinute = 17 * 60 + 5)
+        AppLanguage.entries.forEach {
+            assertTrue(reminderMessage(afternoon, afternoon.endInstant(zone).toEpochMilli(), it, zone).body.startsWith("17:05"))
+        }
+    }
+
     @Test fun earlierReminderUsesDescriptionFallbackInArabic() {
         val message = reminderMessage(task.copy(reminderNote = " "), task.endInstant(zone).toEpochMilli() - 60_000L, AppLanguage.AR, zone)
         assertTrue(message.body.contains("حان وقت التذكير"))

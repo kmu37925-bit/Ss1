@@ -11,6 +11,8 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.dayflow.app.data.Delivery
+import com.dayflow.app.data.notice
 import com.dayflow.app.data.SettingsRepository
 import com.dayflow.app.data.TaskDao
 import com.dayflow.app.data.toDomain
@@ -35,14 +37,18 @@ class ReminderDelivery @Inject constructor(
 ) {
     suspend fun deliver(taskId: String, expectedAt: Long) = reminderStateMutex.withLock {
         if (expectedAt > System.currentTimeMillis()) return@withLock
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return@withLock
-        val manager = NotificationManagerCompat.from(context)
-        if (!manager.areNotificationsEnabled()) return@withLock
-
         val task = dao.getTask(taskId)?.task ?: return@withLock
         if (task.status != TaskStatus.PENDING.name || task.reminderAt != expectedAt || task.reminderDelivered) return@withLock
+        suspend fun blocked() {
+            if (dao.noticeState(taskId, expectedAt) != Delivery.BLOCKED.name) dao.record(task.notice(Delivery.BLOCKED))
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return@withLock blocked()
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return@withLock blocked()
+
+
         val language = settings.language.first()
         val arabic = language == AppLanguage.AR
         val channel = NotificationChannel(
@@ -52,13 +58,14 @@ class ReminderDelivery @Inject constructor(
         ).apply { lockscreenVisibility = Notification.VISIBILITY_PRIVATE }
         val systemManager = context.getSystemService(NotificationManager::class.java) ?: return@withLock
         systemManager.createNotificationChannel(channel)
-        if (systemManager.getNotificationChannel(NOTIFICATION_CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return@withLock
+        if (systemManager.getNotificationChannel(NOTIFICATION_CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return@withLock blocked()
 
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
         val message = reminderMessage(task.toDomain(), expectedAt, language, ZoneId.systemDefault())
         // Private details are available in the notification, while Android can show this redacted
         // version whenever the user's lock-screen privacy settings hide sensitive content.
         val publicVersion = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL)
+            .setShowWhen(false)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle("DayFlow")
             .setContentText(message.publicBody)
@@ -66,6 +73,7 @@ class ReminderDelivery @Inject constructor(
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
         val notification = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL)
+            .setShowWhen(false)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle(message.title)
             .setContentText(message.body)
@@ -90,12 +98,15 @@ class ReminderDelivery @Inject constructor(
                     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                 ) {
                     dao.releaseReminder(taskId, expectedAt)
-                    return@withContext
+                    return@withContext blocked()
                 }
                 manager.notify(taskId, 0, notification.build())
             } catch (_: RuntimeException) {
                 dao.releaseReminder(taskId, expectedAt)
+                dao.record(task.notice(Delivery.FAILED))
+                return@withContext
             }
+            dao.record(task.notice(Delivery.POSTED))
         }
     }
 }

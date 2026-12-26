@@ -19,7 +19,9 @@ internal fun reminderMessage(task: Task, expectedAt: Long, language: AppLanguage
     }
     val detail = task.reminderNote.ifBlank { task.description }.boundedText(1000)
     val title = task.title.boundedText(200).ifBlank { if (arabic) "تذكير بالمهمة" else "Task reminder" }
-    val body = if (detail.isBlank()) heading else "$heading\n$detail"
+    val clock = Instant.ofEpochMilli(expectedAt).atZone(zone).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm", java.util.Locale.ROOT))
+    val summary = "$clock · $heading"
+    val body = if (detail.isBlank()) summary else "$summary\n$detail"
     return ReminderMessage(title, body, if (arabic) "افتح التطبيق لمراجعة التذكيرات" else "Open DayFlow to review reminders")
 }
 

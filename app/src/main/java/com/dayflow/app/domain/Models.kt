@@ -49,10 +49,10 @@ interface TaskRepository {
     suspend fun importJson(json: String)
 }
 
-// A chosen midnight deadline starts the end date, so that date contains no scheduled time.
-fun Task.includesDay(day: Long): Boolean = day in startDate..endDate && !(day == endDate && endMinute == 0)
+// Exclude a midnight deadline only across dates. An instantaneous task belongs to its start day.
+fun Task.includesDay(day: Long): Boolean = day in startDate..endDate && !(day == endDate && startDate < endDate && endMinute == 0)
 fun Task.dayCount(): Long = if (endDate >= startDate)
-    (endDate - startDate + if (endMinute == 0) 0L else 1L).coerceAtLeast(0L) else 0L
+    (endDate - startDate + if (endMinute == 0 && startDate < endDate) 0L else 1L).coerceAtLeast(0L) else 0L
 fun nextRepeatDate(day: Long, repeat: RepeatRule): Long? = when (repeat) {
     RepeatRule.NONE -> null
     RepeatRule.DAILY -> LocalDate.ofEpochDay(day).plusDays(1).toEpochDay()
@@ -69,7 +69,7 @@ fun Task.hasValidSchedule(): Boolean {
     if (endDate < startDate) return false
     if (startMinute != null && startMinute !in 0..1439) return false
     if (endMinute != null && endMinute !in 0..1439) return false
-    return startDate != endDate || (endMinute ?: 1440) > (startMinute ?: 0)
+    return startDate != endDate || (endMinute ?: 1440) >= (startMinute ?: 0)
 }
 
 /** At a spring-forward gap, use the transition instant instead of reordering local times. */

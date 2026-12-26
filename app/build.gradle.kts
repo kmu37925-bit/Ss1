@@ -12,8 +12,8 @@ android {
         applicationId = "com.dayflow.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     bundle { language { enableSplit = false } }
@@ -74,6 +74,20 @@ configurations.configureEach {
                 useVersion("33.7.2-jre")
                 because("GHSA-xxph-c9ww-hj94: patched deserialization allocation limit")
             }
+        }
+    }
+}
+
+// The default variant cannot initialize ads or acquire permissions from an ads SDK.
+android.sourceSets {
+    getByName("release").java.srcDir("src/offline/java")
+    getByName("debug").apply {
+        if (project.providers.gradleProperty("dayflowTestBanner").orNull == "true") {
+            java.srcDir("src/adTest/java")
+            manifest.srcFile("src/adTest/AndroidManifest.xml")
+            project.dependencies.add("debugImplementation", "com.google.android.gms:play-services-ads:23.6.0")
+        } else {
+            java.srcDir("src/offline/java")
         }
     }
 }

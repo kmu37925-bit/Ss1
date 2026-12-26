@@ -28,7 +28,8 @@ import kotlinx.coroutines.sync.withLock
 class RoomTaskRepository @Inject constructor(
     private val database: TaskDatabase,
     private val dao: TaskDao,
-    private val scheduler: ReminderScheduler
+    private val scheduler: ReminderScheduler,
+    private val clock: DeviceClock
 ) : TaskRepository {
     private val writeLock = reminderStateMutex
 
@@ -52,6 +53,7 @@ class RoomTaskRepository @Inject constructor(
                     old.reminderAt == task.reminderAt && old.status == TaskStatus.PENDING.name &&
                         task.status == TaskStatus.PENDING
                 } == true
+                if (!sameReminder) dao.cancelHistory(task.id, System.currentTimeMillis())
                 persist(normalized, sameReminder && priorRow?.task?.reminderDelivered == true)
                 val affected = mutableSetOf(task.id)
                 if (task.status != TaskStatus.PENDING && (priorRow == null || priorRow.task.status == TaskStatus.PENDING.name)) {
@@ -69,7 +71,10 @@ class RoomTaskRepository @Inject constructor(
     override suspend fun delete(id: String) {
         writeLock.withLock {
             DataLimits.checkId(id)
-            dao.deleteTask(id)
+            database.withTransaction {
+                dao.cancelHistory(id, System.currentTimeMillis())
+                dao.deleteTask(id)
+            }
             scheduler.cancel(id, dismiss = true)
         }
     }
@@ -86,6 +91,7 @@ class RoomTaskRepository @Inject constructor(
                 val item = old.copy(task = updated)
                 DataLimits.checkItem(item)
                 val sameStatus = old.task.status == updated.status
+                if (!sameStatus) dao.cancelHistory(id, System.currentTimeMillis())
                 persist(item, sameStatus && row.task.reminderDelivered)
                 val affected = mutableSetOf(id)
                 if (old.task.status == TaskStatus.PENDING && status != TaskStatus.PENDING) {
@@ -117,6 +123,9 @@ class RoomTaskRepository @Inject constructor(
     override suspend fun reconcileReminders() {
         withContext(Dispatchers.IO) {
             writeLock.withLock {
+                database.withTransaction {
+                    dao.counter()?.let { if (it.running) dao.putCounter(it.at(clock.now())) }
+                }
                 scheduler.ensurePeriodicWork()
                 dao.pendingReminders().forEach { task ->
                     scheduler.schedule(task.id, requireNotNull(task.reminderAt), replaceWork = false)
@@ -127,7 +136,8 @@ class RoomTaskRepository @Inject constructor(
 
     override suspend fun exportJson(): String {
         val snapshot = database.withTransaction {
-            BackupSnapshot(dao.getAllTasks().map { it.toDomain() }, dao.getAllCategories().map { it.toDomain() })
+            BackupSnapshot(dao.getAllTasks().map { it.toDomain() }, dao.getAllCategories().map { it.toDomain() },
+                (dao.counter() ?: Counter()).at(clock.now()).copy(boot = -1, uptime = 0), dao.notices())
         }
         return withContext(Dispatchers.Default) { BackupCodec.encode(snapshot).also(BackupCodec::checkSize) }
     }
@@ -144,6 +154,14 @@ class RoomTaskRepository @Inject constructor(
                     dao.clearTasks()
                     dao.clearCategories()
                     snapshot.categories.forEach { dao.upsertCategory(it.toEntity()) }
+                    snapshot.counter?.let { dao.putCounter(it.at(clock.now())) }
+                    snapshot.history?.let { rows ->
+                        dao.clearHistory()
+                        rows.forEach {
+                            val expired = it.due <= now && it.state == Delivery.SCHEDULED.name
+                            dao.record(if (expired) it.copy(state = Delivery.EXPIRED.name) else it)
+                        }
+                    } ?: previous.forEach { dao.cancelHistory(it, now) }
                     snapshot.tasks.forEach { persist(it, DataLimits.restoreReminderDelivered(it.task, now)) }
                     previous
                 }
@@ -156,7 +174,17 @@ class RoomTaskRepository @Inject constructor(
     }
 
     private suspend fun persist(item: TaskWithSubtasks, delivered: Boolean) {
-        dao.upsertTask(item.task.toEntity(delivered))
+        val entity = item.task.toEntity(delivered)
+        dao.upsertTask(entity)
+        if (!delivered && entity.status == TaskStatus.PENDING.name && entity.reminderAt != null) {
+            val state = dao.noticeState(entity.id, entity.reminderAt)
+            val delivery = when (state) {
+                "BLOCKED" -> Delivery.BLOCKED
+                "FAILED" -> Delivery.FAILED
+                else -> Delivery.SCHEDULED
+            }
+            dao.record(entity.notice(delivery))
+        }
         dao.deleteSubtasks(item.task.id)
         val entities = item.subtaskEntities()
         if (entities.isNotEmpty()) dao.insertSubtasks(entities)
@@ -198,6 +226,7 @@ class RoomTaskRepository @Inject constructor(
         val expected = nextOccurrence(item) ?: return null
         val actual = dao.getTask(expected.task.id)?.toDomain()
         if (actual != expected) return null
+        dao.cancelHistory(expected.task.id, System.currentTimeMillis())
         dao.deleteTask(expected.task.id)
         return expected.task.id
     }

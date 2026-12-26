@@ -13,6 +13,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -79,10 +82,27 @@ class MainActivity : ComponentActivity() {
             if (!granted) vm.permissionDenied()
         }
         val backup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-            uri?.let(vm::backup)
+            uri?.let { vm.backup(it) }
+        }
+        var encryptUri by rememberSaveable { mutableStateOf<android.net.Uri?>(null) }
+        var restoreUri by rememberSaveable { mutableStateOf<android.net.Uri?>(null) }
+        val encrypted = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) {
+            encryptUri = it
+        }
+        encryptUri?.let { uri ->
+            PasswordDialog(language, true, { encryptUri = null }) { password ->
+                encryptUri = null
+                vm.backup(uri, requireNotNull(password))
+            }
+        }
+        restoreUri?.let { uri ->
+            PasswordDialog(language, false, { restoreUri = null }) { password ->
+                restoreUri = null
+                vm.restore(uri, password)
+            }
         }
         val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            uri?.let(vm::restore)
+            restoreUri = uri
         }
         LaunchedEffect(vm, language) {
             vm.messages.collectLatest { message ->
@@ -102,10 +122,11 @@ class MainActivity : ComponentActivity() {
             }
         }
         val tabs = listOf(
+            Triple("counter", tr(language, "العداد", "Timer"), Icons.Filled.Timer),
             Triple("tasks", tr(language, "المهام", "Tasks"), Icons.Filled.CheckCircle),
             Triple("calendar", tr(language, "التقويم", "Calendar"), Icons.Filled.DateRange),
             Triple("statistics", tr(language, "الإحصاء", "Statistics"), Icons.Filled.BarChart),
-            Triple("settings", tr(language, "الإعدادات", "Settings"), Icons.Filled.Settings)
+
         )
         fun openEditor(day: Long, id: String = "") {
             nav.navigate("edit/$day?id=$id") { launchSingleTop = true }
@@ -119,8 +140,25 @@ class MainActivity : ComponentActivity() {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(snackbars) },
+            topBar = {
+                if (!editor) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text("DayFlow", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.primary)
+                    IconButton(onClick = { nav.navigate("history") { launchSingleTop = true } },
+                        modifier = Modifier.testTag("history")) {
+                        Icon(Icons.Filled.Notifications, tr(language, "سجل الإشعارات", "Notification history"))
+                    }
+                    IconButton(onClick = { nav.navigate("settings") { launchSingleTop = true } },
+                        modifier = Modifier.testTag("tab-settings")) {
+                        Icon(Icons.Filled.Settings, tr(language, "الإعدادات", "Settings"), Modifier.size(21.dp))
+                    }
+                }
+            },
             bottomBar = {
-                if (!editor) NavigationBar {
+                if (!editor) Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                    BottomBanner()
+                    NavigationBar {
                     tabs.forEach { (destination, label, icon) ->
                         NavigationBarItem(
                             selected = route == destination,
@@ -136,12 +174,15 @@ class MainActivity : ComponentActivity() {
                             label = { Text(label, maxLines = 1) }
                         )
                     }
+                    }
                 }
             }
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                NavHost(navController = nav, startDestination = "tasks", modifier = Modifier.weight(1f)) {
+                NavHost(navController = nav, startDestination = "counter", modifier = Modifier.weight(1f)) {
+                    composable("counter") { CounterScreen(vm, language) }
+                    composable("history") { HistoryScreen(vm, language) }
                     composable("tasks") {
                         HomeScreen(
                             tasks, categories, language,
@@ -162,6 +203,7 @@ class MainActivity : ComponentActivity() {
                         SettingsScreen(language, theme, categories,
                             onLanguage = vm::setLanguage, onTheme = vm::setTheme,
                             onSaveCategory = vm::saveCategory, onDeleteCategory = vm::deleteCategory,
+                            onEncryptedBackup = { encrypted.launch("DayFlow-${LocalDate.now()}.dfb") },
                             onBackup = { backup.launch("DayFlow-${LocalDate.now()}.json") },
                             onRestore = { restore.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
                         )

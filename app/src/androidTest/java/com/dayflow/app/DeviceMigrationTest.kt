@@ -14,7 +14,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Build a real version-1 schema, open it through Room v2, and prove existing rows survive. */
+/** Build a real version-1 schema, open it through Room v3, and prove existing rows survive. */
 @RunWith(AndroidJUnit4::class)
 class DeviceMigrationTest {
     @Test fun versionOneMigratesWithoutDroppingTasksOrReminderState() = runBlocking {
@@ -65,10 +65,10 @@ class DeviceMigrationTest {
                     legacy.version = 1
                 }
                 val migrated = Room.databaseBuilder(context, TaskDatabase::class.java, name)
-                    .addMigrations(TaskDatabase.MIGRATION_1_2).build()
+                    .addMigrations(TaskDatabase.MIGRATION_1_2, TaskDatabase.MIGRATION_2_3).build()
                 try {
                     val row = requireNotNull(migrated.taskDao().getTask("legacyTask"))
-                    assertEquals(2, migrated.openHelper.writableDatabase.version)
+                    assertEquals(3, migrated.openHelper.writableDatabase.version)
                     assertEquals("مهمة سابقة", row.task.title)
                     assertEquals("Previous notes", row.task.notes)
                     assertEquals(day, row.task.startDate)

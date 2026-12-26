@@ -42,7 +42,7 @@ jobs:
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
           TOOLS="$ANDROID_HOME/build-tools/34.0.0"
-          "$TOOLS/apksigner" verify --verbose "$APK"
+          "$TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee apk-signature.txt
           "$TOOLS/aapt" dump badging "$APK" > apk-badging.txt
           grep -F "sdkVersion:'26'" apk-badging.txt
           grep -F "targetSdkVersion:'34'" apk-badging.txt
@@ -72,5 +72,6 @@ jobs:
             app/build/reports/lint-results-debug.html
             apk-badging.txt
             apk-permissions.txt
+            apk-signature.txt
           if-no-files-found: ignore
           retention-days: 14

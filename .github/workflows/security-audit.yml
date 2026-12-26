@@ -1,7 +1,7 @@
 name: DayFlow advanced security audit
 on:
   push:
-    branches: [main, 'feature/dayflow-android']
+    branches: [main, 'feature/dayflow-android', 'review/dayflow-v1.2.0']
     paths:
       - 'app/**'
       - 'security/**'

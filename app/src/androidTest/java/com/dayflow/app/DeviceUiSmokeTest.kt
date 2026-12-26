@@ -33,6 +33,10 @@ class DeviceUiSmokeTest {
         val uniqueTitle = "Device audit ${UUID.randomUUID().toString().take(8)}"
         try {
             runBlocking { withTimeout(10_000) { settings.setLanguage(AppLanguage.EN) } }
+            awaitTag("counter-time")
+            awaitTag("history").performClick()
+            awaitText("Notification history")
+            awaitTag("tab-tasks").performClick()
             awaitText("My tasks")
             awaitTag("new-task").performClick()
             // Set text via semantics without requiring the on-screen keyboard.

@@ -5,7 +5,8 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dayflow.app.data.ReminderLimitExceededException
-import com.dayflow.app.data.SettingsRepository
+import com.dayflow.app.data.*
+import androidx.room.withTransaction
 import com.dayflow.app.domain.*
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -27,9 +28,32 @@ enum class UiMessage { SAVED, DELETED, RESTORED, BACKED_UP, IMPORTED, ERROR, REM
 class DayFlowViewModel @Inject constructor(
     private val repository: TaskRepository,
     private val settings: SettingsRepository,
+    private val database: TaskDatabase,
+    val clock: DeviceClock,
     private val app: Application
 ) : ViewModel() {
     private val mutex = Mutex()
+    private val dao = database.taskDao()
+    val counter = dao.observeCounter().map { it ?: Counter() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val history = dao.history().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun changeCounter(expected: Counter, reset: Boolean = false, start: Long? = null) = execute(null) {
+        database.withTransaction {
+            if ((dao.counter() ?: Counter()) != expected) return@withTransaction
+            val now = clock.now()
+            val value = when {
+                reset -> Counter()
+                start != null -> {
+                    require(start <= now.utc)
+                    Counter(elapsed = now.utc - start).at(now, true)
+                }
+                else -> expected.at(now, !expected.running)
+            }
+            dao.putCounter(value)
+        }
+    }
+
     val tasks = repository.tasks.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val categories = repository.categories.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val language = settings.language.stateIn(viewModelScope, SharingStarted.Eagerly, AppLanguage.AR)
@@ -73,17 +97,20 @@ class DayFlowViewModel @Inject constructor(
     fun setLanguage(value: AppLanguage) = execute(null) { settings.setLanguage(value) }
     fun setTheme(value: AppTheme) = execute(null) { settings.setTheme(value) }
     fun permissionDenied() { events.trySend(UiMessage.REMINDER_PERMISSION) }
-    fun backup(uri: Uri) = execute(UiMessage.BACKED_UP) {
-        val json = repository.exportJson()
+    fun backup(uri: Uri, password: CharArray? = null) = execute(UiMessage.BACKED_UP) {
+        val json = try { repository.exportJson() } catch (e: Exception) { password?.fill(0.toChar()); throw e }
         withContext(Dispatchers.IO) {
-            val bytes = json.toByteArray(Charsets.UTF_8)
+            val plain = json.toByteArray(Charsets.UTF_8)
+            val bytes = if (password == null) plain else try {
+                Vault.seal(plain, password)
+            } finally { password.fill(0.toChar()); plain.fill(0) }
             require(bytes.size <= MAX_BYTES)
             app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
                 ?: error("Cannot open destination")
         }
     }
-    fun restore(uri: Uri) = execute(UiMessage.IMPORTED) {
-        val json = withContext(Dispatchers.IO) {
+    fun restore(uri: Uri, password: CharArray? = null) = execute(UiMessage.IMPORTED) {
+        val json = try { withContext(Dispatchers.IO) {
             app.contentResolver.openInputStream(uri)?.use { input ->
                 val output = ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
@@ -95,12 +122,14 @@ class DayFlowViewModel @Inject constructor(
                     require(total <= MAX_BYTES) { "Backup exceeds size limit" }
                     output.write(buffer, 0, count)
                 }
+                val file = output.toByteArray()
+                val bytes = if (password == null) file else Vault.open(file, password)
                 Charsets.UTF_8.newDecoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(output.toByteArray())).toString()
+                    .decode(ByteBuffer.wrap(bytes)).toString()
             } ?: error("Cannot open backup")
-        }
+        } } finally { password?.fill(0.toChar()) }
         repository.importJson(json)
     }
     companion object { private const val MAX_BYTES = 5 * 1024 * 1024 }

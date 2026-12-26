@@ -81,7 +81,7 @@ class DeviceSecurityTest {
             val item = TaskWithSubtasks(task, listOf(Subtask(taskId = task.id, title = "Child", completed = true)))
             try {
                 withDatabase(open()) { db ->
-                    val repo = RoomTaskRepository(db, db.taskDao(), scheduler)
+                    val repo = RoomTaskRepository(db, db.taskDao(), scheduler, com.dayflow.app.data.DeviceClock(context))
                     repo.saveCategory(category)
                     repo.save(item)
                     val snapshot = repo.exportJson()
@@ -126,7 +126,7 @@ class DeviceSecurityTest {
 
                 // Reopen the SQLite file rather than merely relying on a Flow/ViewModel cache.
                 withDatabase(open()) { db ->
-                    val repo = RoomTaskRepository(db, db.taskDao(), scheduler)
+                    val repo = RoomTaskRepository(db, db.taskDao(), scheduler, com.dayflow.app.data.DeviceClock(context))
                     assertEquals(listOf(item), repo.tasks.first())
                     assertEquals(listOf(category), repo.categories.first())
                     repo.delete(task.id)
