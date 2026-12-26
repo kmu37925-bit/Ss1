@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-VERSION=8.7
-SHA=544c35d6bd849ae8a5ed0bcea39ba677dc40f49df7d1835561582da2009b961d
+VERSION=8.13
+SHA=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78
 CACHE="${GRADLE_USER_HOME:-$HOME/.gradle}/dayflow-distributions"
 mkdir -p "$CACHE"
 if [[ ! -x "$CACHE/gradle-$VERSION/bin/gradle" ]]; then

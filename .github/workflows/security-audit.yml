@@ -30,7 +30,7 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
           export JAVA_HOME="$JAVA_HOME_17_X64"
-          test -f "$ANDROID_HOME/platforms/android-34/android.jar"
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
       - name: Test dependency scanner
         run: python3 -m unittest discover -s security -p 'test_scan_osv.py' -v
       - name: Inventory resolved build and app Maven dependencies
@@ -67,7 +67,7 @@ jobs:
         run: |
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
-          test -f "$ANDROID_HOME/platforms/android-34/android.jar"
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
       - name: Enable hardware acceleration on disposable runner
         shell: bash
         run: |

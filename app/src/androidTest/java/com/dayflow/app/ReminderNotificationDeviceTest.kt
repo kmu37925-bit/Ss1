@@ -69,6 +69,11 @@ class ReminderNotificationDeviceTest {
 
                 // Duplicate delivery must not create another notice or change the task status.
                 entryPoint.delivery().deliver(task.id, due)
+                val history = org.json.JSONObject(repository.exportJson()).getJSONArray("history")
+                val posted = (0 until history.length()).map { history.getJSONObject(it) }
+                    .single { it.getString("id") == task.id }
+                assertEquals("POSTED", posted.getString("state"))
+                assertEquals(note, posted.getString("note"))
                 assertEquals(1, manager.activeNotifications.count { it.tag == task.id })
                 assertEquals(TaskStatus.PENDING, repository.tasks.first().single { it.task.id == task.id }.task.status)
             }

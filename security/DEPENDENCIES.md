@@ -1,6 +1,6 @@
 # Maven dependency vulnerability audit / فحص تبعيات Maven
 
-This audit queries **selected and resolved** external Maven dependency versions (including transitives), not merely versions declared in Gradle. Run it with JDK 17, Gradle 8.7, Android SDK 34 and Python 3.10+ from the repository root:
+This audit queries **selected and resolved** external Maven dependency versions (including transitives), not merely versions declared in Gradle. Run it with JDK 17, Gradle 8.13, Android SDK 36 and Python 3.10+ from the repository root:
 
 ```sh
 ./gradlew --no-daemon -I security/dependencies.init.gradle dayflowSecurityInventory

@@ -31,14 +31,14 @@ app/src/main/java/com/dayflow/app/
 app/src/test/    JUnit tests (domain, recurrence, backup)
 .github/workflows/build-apk.yml
 ```
-Kotlin 1.9.24 · Compose Material 3 · AGP 8.5.2 · Gradle 8.7 · JDK 17 · KSP · Room · Hilt · DataStore · WorkManager · Navigation Compose. minSdk 26، compileSdk/targetSdk 34.
+Kotlin 2.4.21 · Compose Material 3 · AGP 8.13.2 · Gradle 8.13 · JDK 17 · KSP · Room · Hilt · DataStore · WorkManager · Navigation Compose. minSdk 26، compileSdk/targetSdk 34.
 
 ## تشغيل المطور
 يتطلب Android SDK Platform 34 وBuild Tools 34.0.0 وJDK 17.
 ```bash
 bash ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
-`gradlew` برنامج تشغيل Bash يحمّل توزيع Gradle 8.7 الرسمي ويتحقق من SHA-256 المنشور. يمكنك أيضاً استعمال Gradle 8.7 المثبت محلياً أو Android Studio. GitHub Actions يرفع APK وتقارير الاختبارات/‏lint تلقائياً عند Push أو PR أو تشغيل يدوي.
+`gradlew` برنامج تشغيل Bash يحمّل توزيع Gradle 8.13 الرسمي ويتحقق من SHA-256 المنشور. يمكنك أيضاً استعمال Gradle 8.13 المثبت محلياً أو Android Studio. GitHub Actions يرفع APK وتقارير الاختبارات/‏lint تلقائياً عند Push أو PR أو تشغيل يدوي.
 
 ## الخصوصية والأمان
 لا توجد صلاحية INTERNET، ولا تسجيل حساب، ولا خادم أو إعلانات أو مفاتيح API. قاعدة Room والإعدادات في حاوية التطبيق الداخلية المحمية بنظام Android وليستا تشفيراً إضافياً؛ النسخ المستعادة تُراجع للتحقق من الإصدار والعلاقات والأحجام وإلا تفشل العملية دون استبدال البيانات. تُعطّل النسخ السحابية التلقائية للتطبيق. لا تُسجل نصوص المهام في سجل النظام. توقيع الإصدار الحقيقي ونشره يحتاجان موافقة المالك.

@@ -84,7 +84,13 @@ class DeviceSecurityTest {
                     val repo = RoomTaskRepository(db, db.taskDao(), scheduler, com.dayflow.app.data.DeviceClock(context))
                     repo.saveCategory(category)
                     repo.save(item)
+                    val timer = com.dayflow.app.data.Counter(elapsed = 7200, utc = System.currentTimeMillis())
+                    db.taskDao().putCounter(timer)
                     val snapshot = repo.exportJson()
+                    val password = "test-only-password".toCharArray()
+                    val encrypted = com.dayflow.app.data.Vault.seal(snapshot.toByteArray(), password)
+                    val recovered = com.dayflow.app.data.Vault.open(encrypted, password).decodeToString()
+                    assertEquals(snapshot, recovered)
 
                     // A valid first record followed by an invalid duplicate or orphan must not erase rows.
                     val duplicate = JSONObject(snapshot).apply {
@@ -119,7 +125,9 @@ class DeviceSecurityTest {
                     }
                     repo.delete(task.id)
                     assertTrue(repo.tasks.first().isEmpty())
-                    repo.importJson(snapshot)
+                    db.taskDao().putCounter(com.dayflow.app.data.Counter())
+                    repo.importJson(recovered)
+                    assertEquals(7200L, db.taskDao().counter()?.elapsed)
                     assertEquals(listOf(item), repo.tasks.first())
                     assertEquals(listOf(category), repo.categories.first())
                 }
@@ -130,6 +138,7 @@ class DeviceSecurityTest {
                     assertEquals(listOf(item), repo.tasks.first())
                     assertEquals(listOf(category), repo.categories.first())
                     repo.delete(task.id)
+                    assertEquals(7200L, db.taskDao().counter()?.elapsed)
                     repo.deleteCategory(category.id)
                 }
             } finally {
