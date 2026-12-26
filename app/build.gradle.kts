@@ -79,13 +79,14 @@ configurations.configureEach {
 }
 
 // The default variant cannot initialize ads or acquire permissions from an ads SDK.
+val testBanner = providers.gradleProperty("dayflowTestBanner").orNull == "true"
+if (testBanner) dependencies.add("debugImplementation", "com.google.android.gms:play-services-ads:23.6.0")
 android.sourceSets {
     getByName("release").java.srcDir("src/offline/java")
     getByName("debug").apply {
-        if (project.providers.gradleProperty("dayflowTestBanner").orNull == "true") {
+        if (testBanner) {
             java.srcDir("src/adTest/java")
             manifest.srcFile("src/adTest/AndroidManifest.xml")
-            project.dependencies.add("debugImplementation", "com.google.android.gms:play-services-ads:23.6.0")
         } else {
             java.srcDir("src/offline/java")
         }

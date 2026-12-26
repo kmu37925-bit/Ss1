@@ -45,4 +45,3 @@ data class Notice(
 
 fun TaskEntity.notice(state: Delivery) = Notice(id, requireNotNull(reminderAt), title,
     description, reminderNote, state.name, System.currentTimeMillis())
-

@@ -171,4 +171,3 @@ fun PasswordDialog(language: AppLanguage, export: Boolean, close: () -> Unit, su
         }) { Text(t("متابعة", "Continue")) } },
         dismissButton = { TextButton(onClick = close) { Text(t("إلغاء", "Cancel")) } })
 }
-

@@ -38,4 +38,3 @@ internal object Vault {
             .doFinal(data, HEADER, data.size - HEADER)
     }
 }
-
