@@ -27,6 +27,7 @@ class TaskEditingTest {
                     onAdd = {}, onEdit = {}, onDelete = { deleted++ }, onStatus = { _, _, _ -> }, onUndo = {})
             }
         }
+        compose.onNodeWithTag("task-list").performScrollToKey(item.task.id)
         val row = compose.onNodeWithTag("task-swipe").performScrollTo()
         row.performTouchInput { swipeLeft() }
         compose.waitForIdle()

@@ -98,16 +98,18 @@ class DayFlowViewModel @Inject constructor(
     fun setTheme(value: AppTheme) = execute(null) { settings.setTheme(value) }
     fun permissionDenied() { events.trySend(UiMessage.REMINDER_PERMISSION) }
     fun backup(uri: Uri, password: CharArray? = null) = execute(UiMessage.BACKED_UP) {
-        val json = try { repository.exportJson() } catch (e: Exception) { password?.fill(0.toChar()); throw e }
-        withContext(Dispatchers.IO) {
-            val plain = json.toByteArray(Charsets.UTF_8)
-            val bytes = if (password == null) plain else try {
-                Vault.seal(plain, password)
-            } finally { password.fill(0.toChar()); plain.fill(0) }
-            require(bytes.size <= MAX_BYTES)
-            app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
-                ?: error("Cannot open destination")
-        }
+        try {
+            val json = repository.exportJson()
+            withContext(Dispatchers.IO) {
+                val plain = json.toByteArray(Charsets.UTF_8)
+                try {
+                    val bytes = if (password == null) plain else Vault.seal(plain, password)
+                    require(bytes.size <= MAX_BYTES)
+                    app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
+                        ?: error("Cannot open destination")
+                } finally { plain.fill(0) }
+            }
+        } finally { password?.fill(0.toChar()) }
     }
     fun restore(uri: Uri, password: CharArray? = null) = execute(UiMessage.IMPORTED) {
         val json = try { withContext(Dispatchers.IO) {

@@ -76,6 +76,14 @@ class MainActivity : ComponentActivity() {
         val busy by vm.busy.collectAsStateWithLifecycle()
         val current by nav.currentBackStackEntryAsState()
         val route = current?.destination?.route
+        fun closeAuxiliary() {
+            if (nav.currentDestination?.route in setOf("settings", "history")) nav.popBackStack()
+        }
+        fun openAuxiliary(destination: String) {
+            if (nav.currentDestination?.route == destination) return
+            closeAuxiliary()
+            nav.navigate(destination) { launchSingleTop = true }
+        }
         val editor = route?.startsWith("edit/") == true
         val snackbars = remember { SnackbarHostState() }
         val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -145,11 +153,11 @@ class MainActivity : ComponentActivity() {
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Text("DayFlow", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.primary)
-                    IconButton(onClick = { nav.navigate("history") { launchSingleTop = true } },
+                    IconButton(onClick = { openAuxiliary("history") },
                         modifier = Modifier.testTag("history")) {
                         Icon(Icons.Filled.Notifications, tr(language, "سجل الإشعارات", "Notification history"))
                     }
-                    IconButton(onClick = { nav.navigate("settings") { launchSingleTop = true } },
+                    IconButton(onClick = { openAuxiliary("settings") },
                         modifier = Modifier.testTag("tab-settings")) {
                         Icon(Icons.Filled.Settings, tr(language, "الإعدادات", "Settings"), Modifier.size(21.dp))
                     }
@@ -164,6 +172,7 @@ class MainActivity : ComponentActivity() {
                             selected = route == destination,
                             modifier = Modifier.testTag("tab-$destination"),
                             onClick = {
+                                closeAuxiliary()
                                 nav.navigate(destination) {
                                     popUpTo(nav.graph.findStartDestination().id) { saveState = true }
                                     launchSingleTop = true

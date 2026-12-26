@@ -205,6 +205,9 @@ internal object BackupCodec {
         val timer = Counter(elapsed = c.integer("elapsed"), running = c.get("running") as Boolean,
             utc = c.integer("utc"), uncertain = c.get("uncertain") as Boolean)
         require(timer.elapsed in 0L..20_000_000_000_000L && DataLimits.isValidReminderAt(timer.utc))
+        require(timer.utc != 0L || (!timer.running && timer.elapsed == 0L && !timer.uncertain))
+        val pending = tasks.map { it.task }.filter { it.status == TaskStatus.PENDING }
+            .associate { it.id to it.reminderAt }
         val records = root.getJSONArray("history")
         val keys = HashSet<Pair<String, Long>>()
         val rows = (0 until records.length()).map { index ->
@@ -216,7 +219,10 @@ internal object BackupCodec {
             require(keys.add(row.taskId to row.due))
             require(DataLimits.isValidReminderAt(row.due) && DataLimits.isValidReminderAt(row.updated))
             require(row.details.length <= DataLimits.MAX_TEXT && row.note.length <= DataLimits.MAX_REMINDER_NOTE)
-            Delivery.valueOf(row.state)
+            when (Delivery.valueOf(row.state)) {
+                Delivery.SCHEDULED, Delivery.BLOCKED, Delivery.FAILED -> require(pending[row.taskId] == row.due)
+                Delivery.POSTED, Delivery.CANCELLED, Delivery.EXPIRED -> Unit
+            }
             row
         }
         return BackupSnapshot(tasks, categories, timer, rows)

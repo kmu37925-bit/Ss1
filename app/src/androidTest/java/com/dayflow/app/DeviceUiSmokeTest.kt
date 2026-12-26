@@ -58,6 +58,8 @@ class DeviceUiSmokeTest {
                 withTimeout(10_000) { repository.tasks.first().single { it.task.id == saved.task.id } }
             })
 
+            awaitTag("history").performClick()
+            awaitText("Notification history")
             awaitTag("tab-settings").performClick()
             awaitText("Language")
             awaitTag("language-ar").performClick()

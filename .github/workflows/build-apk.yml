@@ -52,7 +52,7 @@ jobs:
             echo "::error::Unexpected network or broad storage permission in merged APK"
             exit 1
           fi
-          (cd "$(dirname "$APK")" && sha256sum app-debug.apk > app-debug.apk.sha256)
+          (cd "$(dirname "$APK")" && sha256sum app-debug.apk | tee app-debug.apk.sha256)
       - name: Upload debug APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

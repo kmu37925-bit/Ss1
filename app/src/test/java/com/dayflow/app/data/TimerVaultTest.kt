@@ -40,6 +40,22 @@ class TimerVaultTest {
         assertThrows(Exception::class.java) { Vault.open(file, password) }
     }
 
+    @Test fun rejectInvalidIdleCounterAndDanglingActiveNotices() {
+        val empty = BackupSnapshot(emptyList(), emptyList(), Counter(), emptyList())
+        for (invalid in listOf(Counter(running = true), Counter(elapsed = 1), Counter(uncertain = true))) {
+            assertThrows(IllegalArgumentException::class.java) {
+                BackupCodec.decode(BackupCodec.encode(empty.copy(counter = invalid)))
+            }
+        }
+        val row = Notice("missing", 200, "title", "", "", "CANCELLED", 100)
+        for (state in listOf("SCHEDULED", "BLOCKED", "FAILED")) {
+            val bad = empty.copy(history = listOf(row.copy(state = state)))
+            assertThrows(IllegalArgumentException::class.java) { BackupCodec.decode(BackupCodec.encode(bad)) }
+        }
+        val cancelled = empty.copy(history = listOf(row))
+        assertEquals(cancelled, BackupCodec.decode(BackupCodec.encode(cancelled)))
+    }
+
     @Test fun snapshotIncludesDetachedNoticeAndCounter() {
         val notice = Notice("old", 200, "title", "details", "note", "POSTED", 210)
         val data = BackupSnapshot(emptyList(), emptyList(), Counter(elapsed = 99, utc = 500), listOf(notice))
