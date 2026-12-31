@@ -55,7 +55,11 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
   device-audit:
-    name: Android 14 emulator security and lifecycle smoke
+    name: Android API ${{ matrix.api }} emulator security and lifecycle smoke
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 36]
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -80,7 +84,7 @@ jobs:
       - name: Run Android instrumented tests and lifecycle sample
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_2
@@ -92,7 +96,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: DayFlow-device-security-report
+          name: DayFlow-device-security-report-${{ matrix.api }}
           path: |
             app/build/reports/androidTests/
             app/build/outputs/androidTest-results/

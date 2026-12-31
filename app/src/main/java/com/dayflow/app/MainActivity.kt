@@ -120,7 +120,7 @@ class MainActivity : ComponentActivity() {
                     UiMessage.RESTORED -> tr(language, "تم التراجع", "Action undone")
                     UiMessage.BACKED_UP -> tr(language, "تم حفظ النسخة الاحتياطية", "Backup saved")
                     UiMessage.IMPORTED -> tr(language, "تم استعادة البيانات", "Data restored")
-                    UiMessage.BACKUP_LIMIT -> tr(language, "تجاوزت البيانات حد النسخ الاحتياطي. لم يتم التصدير.", "Backup limit exceeded. Nothing was exported.")
+                    UiMessage.BACKUP_LIMIT -> tr(language, "تجاوزت البيانات الحد المسموح للنسخة الاحتياطية.", "Backup size or record limit exceeded.")
                     UiMessage.ERROR -> tr(language, "تعذّر إتمام العملية. تحقق من البيانات أو الملف وحاول مجدداً.", "Could not complete the operation. Check the data or file and retry.")
                     UiMessage.REMINDER_PERMISSION -> tr(language, "الإشعارات معطلة. يمكنك تفعيلها من إعدادات الهاتف.", "Notifications are disabled. Enable them in device settings.")
                     UiMessage.REMINDER_LIMIT -> tr(language,

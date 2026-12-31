@@ -74,7 +74,6 @@ class DayFlowViewModel @Inject constructor(
             mutex.withLock {
                 try {
                     _busy.value = true
-                    revision++
                     action()
                     if (message != null) events.send(message)
                 } catch (cancelled: CancellationException) {
@@ -95,11 +94,12 @@ class DayFlowViewModel @Inject constructor(
         repository.save(item)
         onSuccess()
     }
-    private fun offerUndo(item: TaskWithSubtasks, done: UndoReady) {
+    private suspend fun offerUndo(item: TaskWithSubtasks, done: UndoReady) {
         val savedRevision = revision
+        val expected = dao.getTask(item.task.id)
         done {
             execute(UiMessage.RESTORED) {
-                check(revision == savedRevision + 1)
+                check(revision == savedRevision && dao.getTask(item.task.id) == expected)
                 repository.save(item)
             }
         }
@@ -154,6 +154,7 @@ class DayFlowViewModel @Inject constructor(
             } ?: error("Cannot open backup")
         } } finally { password?.fill(0.toChar()) }
         repository.importJson(json)
+        revision++
     }
     companion object { private const val MAX_BYTES = 5 * 1024 * 1024 }
 }
