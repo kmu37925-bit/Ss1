@@ -94,10 +94,12 @@ internal object DataLimits {
     }
 }
 
+internal class BackupLimitException : IllegalArgumentException("Backup limit exceeded")
+
 internal object BackupCodec {
     fun encode(snapshot: BackupSnapshot): String {
-        require(snapshot.tasks.size <= DataLimits.MAX_TASKS &&
-            snapshot.categories.size <= DataLimits.MAX_CATEGORIES) { "Backup contains too many records" }
+        if (snapshot.tasks.size > DataLimits.MAX_TASKS ||
+            snapshot.categories.size > DataLimits.MAX_CATEGORIES) throw BackupLimitException()
         val categories = JSONArray()
         snapshot.categories.forEach { category ->
             categories.put(JSONObject().put("id", category.id).put("name", category.name).put("color", category.color))
@@ -229,8 +231,8 @@ internal object BackupCodec {
     }
 
     fun checkSize(json: String) {
-        require(json.length <= DataLimits.MAX_JSON_CHARS &&
-            json.toByteArray(Charsets.UTF_8).size <= DataLimits.MAX_JSON_BYTES) { "Backup is too large" }
+        if (json.length > DataLimits.MAX_JSON_CHARS ||
+            json.toByteArray(Charsets.UTF_8).size > DataLimits.MAX_JSON_BYTES) throw BackupLimitException()
     }
 
     // Bound recursion before passing any untrusted input to the platform JSON parser.

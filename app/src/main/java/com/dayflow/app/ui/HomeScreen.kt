@@ -56,9 +56,8 @@ fun HomeScreen(
     language: AppLanguage,
     onAdd: () -> Unit,
     onEdit: (TaskWithSubtasks) -> Unit,
-    onDelete: (TaskWithSubtasks) -> Unit,
-    onStatus: (TaskWithSubtasks, TaskStatus, String) -> Unit,
-    onUndo: (TaskWithSubtasks) -> Unit
+    onDelete: (TaskWithSubtasks, UndoReady) -> Unit,
+    onStatus: (TaskWithSubtasks, TaskStatus, String, UndoReady) -> Unit
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var statusFilter by rememberSaveable { mutableStateOf<String?>(null) }
@@ -77,12 +76,13 @@ fun HomeScreen(
     val daily = remember(tasks, today) { tasks.filter { it.task.includesDay(today) } }
     val doneToday = remember(daily) { daily.count { it.task.status == TaskStatus.COMPLETED } }
     val activeFilters = listOf(statusFilter, priorityFilter, categoryFilter, dateFilter).count { it != null }
-    val filtered = remember(tasks, categories, query, statusFilter, priorityFilter, categoryFilter, dateFilter) {
+    val categoryNames = remember(categories) { categories.associate { it.id to it.name } }
+    val filtered = remember(tasks, categoryNames, query, statusFilter, priorityFilter, categoryFilter, dateFilter) {
         val q = query.trim()
         tasks.filter { item ->
             val task = item.task
             (q.isBlank() || listOf(task.title, task.description, task.notes, task.failureReason, task.reminderNote,
-                categories.find { it.id == task.categoryId }?.name.orEmpty()).any { it.contains(q, true) } ||
+                task.categoryId?.let { categoryNames[it] }.orEmpty()).any { it.contains(q, true) } ||
                 item.subtasks.any { it.title.contains(q, true) }) &&
                 (statusFilter == null || task.status.name == statusFilter) &&
                 (priorityFilter == null || task.priority.name == priorityFilter) &&
@@ -91,19 +91,18 @@ fun HomeScreen(
         }.sortedWith(compareBy<TaskWithSubtasks> { it.task.status != TaskStatus.PENDING }
             .thenByDescending { it.task.priority.ordinal }.thenBy { it.task.startDate }.thenBy { it.task.title })
     }
-    fun undoable(item: TaskWithSubtasks, message: String, operation: () -> Unit) {
-        operation()
+    fun undoable(message: String): UndoReady = { undo ->
         scope.launch {
             if (snackbar.showSnackbar(message, tr(language, "تراجع", "Undo"), withDismissAction = true, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
-                onUndo(item)
+                undo()
             }
         }
     }
     fun toggle(item: TaskWithSubtasks) {
         val next = if (item.task.status == TaskStatus.COMPLETED) TaskStatus.PENDING else TaskStatus.COMPLETED
-        undoable(item, tr(language, "تم تحديث المهمة", "Task updated")) { onStatus(item, next, "") }
+        onStatus(item, next, "", undoable(tr(language, "تم تحديث المهمة", "Task updated")))
     }
-    fun remove(item: TaskWithSubtasks) = undoable(item, tr(language, "تم حذف المهمة", "Task deleted")) { onDelete(item) }
+    fun remove(item: TaskWithSubtasks) = onDelete(item, undoable(tr(language, "تم حذف المهمة", "Task deleted")))
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbar) },
@@ -259,7 +258,7 @@ fun HomeScreen(
             text = { OutlinedTextField(value = reason, onValueChange = { if (it.length <= 2000) reason = it }, modifier = Modifier.fillMaxWidth(),
                 label = { Text(tr(language,"السبب", "Reason")) }, minLines = 3, maxLines = 6) },
             confirmButton = { Button(onClick = {
-                undoable(item, tr(language,"تم تسجيل عدم الإنجاز", "Failure logged")) { onStatus(item, TaskStatus.FAILED, reason.trim()) }
+                onStatus(item, TaskStatus.FAILED, reason.trim(), undoable(tr(language,"تم تسجيل عدم الإنجاز", "Failure logged")))
                 failedTaskId = null
             }, enabled = reason.isNotBlank()) { Text(tr(language,"حفظ", "Save")) } },
             dismissButton = { TextButton(onClick = { failedTaskId = null }) { Text(tr(language,"إلغاء", "Cancel")) } })

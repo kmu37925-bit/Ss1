@@ -120,6 +120,7 @@ class MainActivity : ComponentActivity() {
                     UiMessage.RESTORED -> tr(language, "تم التراجع", "Action undone")
                     UiMessage.BACKED_UP -> tr(language, "تم حفظ النسخة الاحتياطية", "Backup saved")
                     UiMessage.IMPORTED -> tr(language, "تم استعادة البيانات", "Data restored")
+                    UiMessage.BACKUP_LIMIT -> tr(language, "تجاوزت البيانات حد النسخ الاحتياطي. لم يتم التصدير.", "Backup limit exceeded. Nothing was exported.")
                     UiMessage.ERROR -> tr(language, "تعذّر إتمام العملية. تحقق من البيانات أو الملف وحاول مجدداً.", "Could not complete the operation. Check the data or file and retry.")
                     UiMessage.REMINDER_PERMISSION -> tr(language, "الإشعارات معطلة. يمكنك تفعيلها من إعدادات الهاتف.", "Notifications are disabled. Enable them in device settings.")
                     UiMessage.REMINDER_LIMIT -> tr(language,
@@ -198,8 +199,7 @@ class MainActivity : ComponentActivity() {
                             onAdd = { openEditor(LocalDate.now().toEpochDay()) },
                             onEdit = { openEditor(it.task.startDate, it.task.id) },
                             onDelete = vm::delete,
-                            onStatus = vm::changeStatus,
-                            onUndo = vm::undo
+                            onStatus = vm::changeStatus
                         )
                     }
                     composable("calendar") {
@@ -233,7 +233,7 @@ class MainActivity : ComponentActivity() {
                                 TextButton(onClick = { nav.popBackStack() }) { Text(tr(language, "رجوع", "Back")) }
                             }
                         } else {
-                            TaskEditor(item, day, categories, language,
+                            TaskEditor(item, day, categories, language, busy = busy,
                                 onSave = { edited ->
                                     if (!vm.busy.value) {
                                         vm.save(edited) {

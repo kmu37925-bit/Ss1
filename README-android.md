@@ -31,7 +31,7 @@ app/src/main/java/com/dayflow/app/
 app/src/test/    JUnit tests (domain, recurrence, backup)
 .github/workflows/build-apk.yml
 ```
-Kotlin 2.4.21 · Compose BOM 2025.08.01 · Material 3 · AGP 8.13.2 · Gradle 8.13 · JDK 17 · KSP · Room · Hilt · DataStore · WorkManager · Navigation Compose. minSdk 26، compileSdk 36، targetSdk 34.
+Kotlin 2.4.21 · Compose BOM 2025.08.01 · Material 3 · AGP 8.13.2 · Gradle 8.13 · JDK 17 · KSP · Room · Hilt · DataStore · WorkManager · Navigation Compose. minSdk 26، compileSdk 36، targetSdk 36.
 
 ## تشغيل المطور
 يتطلب Android SDK Platform 36 وBuild Tools 34.0.0 وJDK 17.

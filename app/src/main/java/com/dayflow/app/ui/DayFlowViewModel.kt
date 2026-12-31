@@ -22,7 +22,9 @@ import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import javax.inject.Inject
 
-enum class UiMessage { SAVED, DELETED, RESTORED, BACKED_UP, IMPORTED, ERROR, REMINDER_PERMISSION, REMINDER_LIMIT }
+typealias UndoReady = (() -> Unit) -> Unit
+
+enum class UiMessage { BACKUP_LIMIT, SAVED, DELETED, RESTORED, BACKED_UP, IMPORTED, ERROR, REMINDER_PERMISSION, REMINDER_LIMIT }
 
 @HiltViewModel
 class DayFlowViewModel @Inject constructor(
@@ -65,15 +67,20 @@ class DayFlowViewModel @Inject constructor(
 
     init { execute(null) { repository.reconcileReminders() } }
 
+    private var revision = 0L
+
     private fun execute(message: UiMessage?, action: suspend () -> Unit) {
         viewModelScope.launch {
             mutex.withLock {
                 try {
                     _busy.value = true
+                    revision++
                     action()
                     if (message != null) events.send(message)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
+                } catch (_: BackupLimitException) {
+                    events.send(UiMessage.BACKUP_LIMIT)
                 } catch (_: ReminderLimitExceededException) {
                     events.send(UiMessage.REMINDER_LIMIT)
                 } catch (_: Exception) {
@@ -88,10 +95,24 @@ class DayFlowViewModel @Inject constructor(
         repository.save(item)
         onSuccess()
     }
-    fun delete(item: TaskWithSubtasks) = execute(null) { repository.delete(item.task.id) }
-    fun changeStatus(item: TaskWithSubtasks, status: TaskStatus, reason: String) =
-        execute(null) { repository.updateStatus(item.task.id, status, reason) }
-    fun undo(item: TaskWithSubtasks) = execute(UiMessage.RESTORED) { repository.save(item) }
+    private fun offerUndo(item: TaskWithSubtasks, done: UndoReady) {
+        val savedRevision = revision
+        done {
+            execute(UiMessage.RESTORED) {
+                check(revision == savedRevision + 1)
+                repository.save(item)
+            }
+        }
+    }
+    fun delete(item: TaskWithSubtasks, done: UndoReady) = execute(null) {
+        repository.delete(item.task.id)
+        offerUndo(item, done)
+    }
+    fun changeStatus(item: TaskWithSubtasks, status: TaskStatus, reason: String, done: UndoReady) =
+        execute(null) {
+            repository.updateStatus(item.task.id, status, reason)
+            offerUndo(item, done)
+        }
     fun saveCategory(category: Category) = execute(UiMessage.SAVED) { repository.saveCategory(category) }
     fun deleteCategory(id: String) = execute(UiMessage.DELETED) { repository.deleteCategory(id) }
     fun setLanguage(value: AppLanguage) = execute(null) { settings.setLanguage(value) }

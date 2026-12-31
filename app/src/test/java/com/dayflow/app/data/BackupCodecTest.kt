@@ -11,6 +11,12 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class BackupCodecTest {
+    @Test fun backupLimitCountsUtf8Bytes() {
+        val boundary = "م".repeat(DataLimits.MAX_JSON_BYTES / 2)
+        BackupCodec.checkSize(boundary)
+        assertThrows(BackupLimitException::class.java) { BackupCodec.checkSize(boundary + "x") }
+    }
+
     private val day = LocalDate.of(2024, 7, 20).toEpochDay()
     private val category = Category(id = "category", name = "العمل", color = 0xFF00796BL)
     private val task = Task(id = "parent", title = "مهمة / Task", startDate = day, endDate = day + 1,

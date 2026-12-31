@@ -20,6 +20,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dayflow.app.data.Delivery
 import com.dayflow.app.domain.AppLanguage
@@ -34,11 +37,14 @@ fun CounterScreen(vm: DayFlowViewModel, language: AppLanguage) {
     val state by vm.counter.collectAsStateWithLifecycle()
     val timer = state ?: return
     var now by remember { mutableStateOf(vm.clock.now()) }
-    LaunchedEffect(timer) {
-        do {
-            now = vm.clock.now()
-            delay(1000L - timer.at(now).elapsed % 1000L)
-        } while (timer.running)
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(timer, owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            do {
+                now = vm.clock.now()
+                delay(1000L - timer.at(now).elapsed % 1000L)
+            } while (timer.running)
+        }
     }
     val seconds = timer.at(now).elapsed / 1000L
     val idle = !timer.running && timer.utc == 0L
@@ -71,8 +77,8 @@ fun CounterScreen(vm: DayFlowViewModel, language: AppLanguage) {
                 Text(t("ساعات · دقائق · ثوانٍ", "Hours · Minutes · Seconds"), style = MaterialTheme.typography.labelMedium)
             }
         }
-        if (timer.at(now).uncertain) Text(t("تغيّرت الساعة بعد إعادة التشغيل. المدة تقريبية.",
-            "Clock moved back across restart. Time is approximate."), color = colors.error)
+        if (timer.at(now).uncertain) Text(t("المدة تقريبية لاعتمادها على ساعة الجهاز.",
+            "Time is approximate because it depends on the device clock."), color = colors.error)
         if (idle) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(!manual, { manual = false }, { Text(t("من الآن", "From now")) })

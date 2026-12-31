@@ -14,6 +14,8 @@ import androidx.core.content.ContextCompat
 import com.dayflow.app.data.Delivery
 import com.dayflow.app.data.notice
 import com.dayflow.app.data.SettingsRepository
+import androidx.room.withTransaction
+import com.dayflow.app.data.TaskDatabase
 import com.dayflow.app.data.TaskDao
 import com.dayflow.app.data.toDomain
 import com.dayflow.app.domain.AppLanguage
@@ -32,6 +34,7 @@ import kotlinx.coroutines.sync.withLock
 @Singleton
 class ReminderDelivery @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val database: TaskDatabase,
     private val dao: TaskDao,
     private val settings: SettingsRepository
 ) {
@@ -78,6 +81,7 @@ class ReminderDelivery @Inject constructor(
             .setContentTitle(message.title)
             .setContentText(message.body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message.body))
+            .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -87,26 +91,28 @@ class ReminderDelivery @Inject constructor(
             PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         )
 
-        // Keep the cancellable preparation bounded, then finish the short claim/post/release
-        // operation even if a broadcast's timeout fires just after the database claim.
+        // Keep the cancellable preparation bounded, then finish the short post/commit
+        // operation even if a broadcast's timeout fires just before posting.
         currentCoroutineContext().ensureActive()
         withContext(NonCancellable) {
-            if (dao.claimReminder(taskId, expectedAt) != 1) return@withContext
+            // All task writes share reminderStateMutex. Leave delivery pending until
+            // Android accepts the post, so process death cannot commit a false success.
             try {
                 // A final permission check handles a permission change during preparation.
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                 ) {
-                    dao.releaseReminder(taskId, expectedAt)
                     return@withContext blocked()
                 }
                 manager.notify(taskId, 0, notification.build())
             } catch (_: RuntimeException) {
-                dao.releaseReminder(taskId, expectedAt)
                 dao.record(task.notice(Delivery.FAILED))
                 return@withContext
             }
-            dao.record(task.notice(Delivery.POSTED))
+            database.withTransaction {
+                check(dao.markDelivered(taskId, expectedAt) == 1)
+                dao.record(task.notice(Delivery.POSTED))
+            }
         }
     }
 }

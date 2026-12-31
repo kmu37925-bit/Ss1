@@ -12,9 +12,9 @@ android {
     defaultConfig {
         applicationId = "com.dayflow.app"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 3
-        versionName = "1.2.0"
+        targetSdk = 36
+        versionCode = 4
+        versionName = "1.2.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     bundle { language { enableSplit = false } }

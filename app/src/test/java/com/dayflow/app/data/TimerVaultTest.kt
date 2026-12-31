@@ -15,6 +15,7 @@ class TimerVaultTest {
         assertEquals(2000L, resumed.elapsed)
         assertEquals(2200L, resumed.at(Tick(900_000, 1100, 8)).elapsed)
         assertEquals(4000L, resumed.at(Tick(82_000, 100, 9)).elapsed)
+        assertTrue(resumed.at(Tick(82_000, 100, 9)).uncertain)
         assertTrue(resumed.at(Tick(79_000, 100, 9)).uncertain)
         assertEquals(Counter(), Counter().at(Tick(100, 20, 1)))
     }

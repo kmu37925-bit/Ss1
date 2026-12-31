@@ -49,7 +49,8 @@ fun TaskEditor(
     categories: List<Category>,
     language: AppLanguage,
     onSave: (TaskWithSubtasks) -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    busy: Boolean = false
 ) {
     val original = item?.task
     val context = LocalContext.current
@@ -141,7 +142,7 @@ fun TaskEditor(
                         if (subtaskText.isNotBlank()) savedSubtasks.add(Subtask(taskId = id, title = subtaskText.trim()))
                         onSave(TaskWithSubtasks(saved, savedSubtasks))
                     }
-                }, modifier = Modifier.fillMaxWidth().height(50.dp).testTag("save-task")) {
+                }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp).testTag("save-task")) {
                     Icon(Icons.Default.Check, null); Spacer(Modifier.width(8.dp)); Text(tr(language,"حفظ المهمة", "Save task"))
                 }
             }

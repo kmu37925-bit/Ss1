@@ -31,7 +31,7 @@ data class Counter(
         val delta = if (sameBoot) now.uptime - uptime else now.utc - utc
         return copy(elapsed = if (running) elapsed + delta.coerceAtLeast(0) else elapsed,
             running = run, utc = now.utc, uptime = now.uptime, boot = now.boot,
-            uncertain = uncertain || (running && delta < 0))
+            uncertain = uncertain || (running && !sameBoot))
     }
 }
 

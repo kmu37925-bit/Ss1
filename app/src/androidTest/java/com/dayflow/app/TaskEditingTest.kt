@@ -24,7 +24,7 @@ class TaskEditingTest {
         compose.setContent {
             DayFlowTheme(AppLanguage.EN, AppTheme.LIGHT) {
                 HomeScreen(listOf(item), emptyList(), AppLanguage.EN,
-                    onAdd = {}, onEdit = {}, onDelete = { deleted++ }, onStatus = { _, _, _ -> }, onUndo = {})
+                    onAdd = {}, onEdit = {}, onDelete = { _, done -> deleted++; done {} }, onStatus = { _, _, _, _ -> })
             }
         }
         compose.onNodeWithTag("task-list").performScrollToKey(item.task.id)
@@ -39,6 +39,20 @@ class TaskEditingTest {
         compose.onNodeWithTag("delete-task").performClick()
         compose.onNodeWithTag("confirm-delete").performClick()
         compose.runOnIdle { assertEquals(1, deleted) }
+    }
+
+    @Test fun saveEnabledOnlyAfterBusyWorkEnds() {
+        val busy = androidx.compose.runtime.mutableStateOf(true)
+        var saves = 0
+        compose.setContent {
+            DayFlowTheme(AppLanguage.EN, AppTheme.LIGHT) {
+                TaskEditor(item, day, emptyList(), AppLanguage.EN, { saves++ }, {}, busy.value)
+            }
+        }
+        compose.onNodeWithTag("save-task").assertIsNotEnabled()
+        compose.runOnIdle { busy.value = false }
+        compose.onNodeWithTag("save-task").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(1, saves) }
     }
 
     @Test fun unchangedLegacyEditorPreservesNullTimes() {

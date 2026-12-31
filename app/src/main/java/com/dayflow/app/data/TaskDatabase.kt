@@ -86,6 +86,18 @@ data class TaskRow(
 
 @Dao
 interface TaskDao {
+    // Reject oversized exports before loading the full object graph.
+    @Query("""
+        SELECT (SELECT COALESCE(SUM(length(CAST(title AS BLOB)) + length(CAST(description AS BLOB))
+            + length(CAST(notes AS BLOB)) + length(CAST(failureReason AS BLOB))
+            + length(CAST(reminderNote AS BLOB)) + 100), 0) FROM tasks)
+          + (SELECT COALESCE(SUM(length(CAST(title AS BLOB)) + 40), 0) FROM subtasks)
+          + (SELECT COALESCE(SUM(length(CAST(name AS BLOB)) + 20), 0) FROM categories)
+          + (SELECT COALESCE(SUM(length(CAST(details AS BLOB)) + length(CAST(note AS BLOB))
+            + length(CAST(title AS BLOB)) + 50), 0) FROM history)
+    """)
+    suspend fun minimumExportBytes(): Long
+
     @Query("SELECT * FROM counter WHERE id=1")
     fun observeCounter(): Flow<Counter?>
 
@@ -182,10 +194,8 @@ interface TaskDao {
         WHERE id = :id AND status = 'PENDING' AND reminderAt = :expected
           AND reminderDelivered = 0
     """)
-    suspend fun claimReminder(id: String, expected: Long): Int
+    suspend fun markDelivered(id: String, expected: Long): Int
 
-    @Query("UPDATE tasks SET reminderDelivered = 0 WHERE id = :id AND reminderAt = :expected")
-    suspend fun releaseReminder(id: String, expected: Long)
 }
 
 @Database(entities = [TaskEntity::class, SubtaskEntity::class, CategoryEntity::class, Counter::class, Notice::class], version = 3, exportSchema = false)

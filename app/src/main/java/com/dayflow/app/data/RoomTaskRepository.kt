@@ -136,6 +136,7 @@ class RoomTaskRepository @Inject constructor(
 
     override suspend fun exportJson(): String {
         val snapshot = database.withTransaction {
+            if (dao.minimumExportBytes() > DataLimits.MAX_JSON_BYTES) throw BackupLimitException()
             BackupSnapshot(dao.getAllTasks().map { it.toDomain() }, dao.getAllCategories().map { it.toDomain() },
                 (dao.counter() ?: Counter()).at(clock.now()).copy(boot = -1, uptime = 0), dao.notices())
         }
