@@ -105,13 +105,15 @@ class DayFlowViewModel @Inject constructor(
         }
     }
     fun delete(item: TaskWithSubtasks, done: UndoReady) = execute(null) {
+        val prior = checkNotNull(dao.getTask(item.task.id)).toDomain()
         repository.delete(item.task.id)
-        offerUndo(item, done)
+        offerUndo(prior, done)
     }
     fun changeStatus(item: TaskWithSubtasks, status: TaskStatus, reason: String, done: UndoReady) =
         execute(null) {
+            val prior = checkNotNull(dao.getTask(item.task.id)).toDomain()
             repository.updateStatus(item.task.id, status, reason)
-            offerUndo(item, done)
+            offerUndo(prior, done)
         }
     fun saveCategory(category: Category) = execute(UiMessage.SAVED) { repository.saveCategory(category) }
     fun deleteCategory(id: String) = execute(UiMessage.DELETED) { repository.deleteCategory(id) }

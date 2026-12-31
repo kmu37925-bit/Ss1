@@ -75,7 +75,18 @@ class ReminderDelivery @Inject constructor(
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
+        // After a crash between posting and committing, update a still-visible
+        // notification silently only when it belongs to the same occurrence.
+        val retry = try {
+            systemManager.activeNotifications.any {
+                it.tag == taskId && it.id == 0 && it.notification.`when` == expectedAt
+            }
+        } catch (_: RuntimeException) {
+            false
+        }
         val notification = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL)
+            .setWhen(expectedAt)
+            .setOnlyAlertOnce(retry)
             .setShowWhen(false)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle(message.title)
